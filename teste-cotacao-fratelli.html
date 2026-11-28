@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cotação de materiais | Obra Fácil</title>
 <style>
-body{margin:0;background:#eef2f5;color:#0b1f33;font:16px system-ui}main{max-width:34rem;margin:auto;padding:1rem}section,form{background:white;border-radius:12px;padding:1rem;margin:1rem 0}label{display:block;margin:.7rem 0}input,textarea,button{font:inherit}input,textarea{display:block;box-sizing:border-box;width:100%;padding:.6rem;border:1px solid #687787;border-radius:6px}button{background:#0b1f33;color:white;border:0;border-radius:6px;padding:.7rem 1rem}small{color:#45586a}
+body{margin:0;background:#eef2f5;color:#0b1f33;font:16px system-ui}main{max-width:34rem;margin:auto;padding:1rem}section,form{background:white;border-radius:12px;padding:1rem;margin:1rem 0}label{display:block;margin:.7rem 0}input,select,button{font:inherit}input,select{display:block;box-sizing:border-box;width:100%;padding:.6rem;border:1px solid #687787;border-radius:6px}button{background:#0b1f33;color:white;border:0;border-radius:6px;padding:.7rem 1rem}small{color:#45586a}[hidden]{display:none!important}
 </style>
 <main>
 <h1>Cotar materiais</h1>
@@ -12,14 +12,21 @@ body{margin:0;background:#eef2f5;color:#0b1f33;font:16px system-ui}main{max-widt
 <p><small>Simulação local. Use dados fictícios.</small></p>
 <form id="pedido">
 <label>Bairro <input name="bairro" required maxlength="80"></label>
-<label>Lista de materiais <textarea name="itens" required maxlength="1000" placeholder="Ex.: 20 m² de laje e 12 barras de ferragem"></textarea></label>
+<label>Produto <select name="produto"></select></label>
+<label id="campo-enchimento">Enchimento <select name="enchimento"><option>EPS (isopor)</option><option>Cerâmica</option></select></label>
+<p id="ficha" role="status"></p>
+<label>Quantidade <span id="unidade"></span><input name="quantidade" type="number"  ></label>
+<button type="button" id="adicionar">Adicionar à lista</button>
+<ul id="itens"></ul>
+<p id="aviso" role="status"></p>
 <button>Gerar cotação</button>
 </form>
 <section id="cotacao" hidden>
 <h2>Cotação <span id="codigo"></span></h2>
 <p id="resumo"></p>
 <form id="proposta">
-<label>Materiais (R$) <input name="materiais" type="number" step="0.01" min="0.01" max="1000000" required></label>
+<label id="campo-lajes">Subtotal de lajes (R$) <input name="lajes" type="number" step="0.01" min="0.01" max="1000000"></label>
+<label id="campo-ferragens">Subtotal de ferragens (R$) <input name="ferragens" type="number" step="0.01" min="0.01" max="1000000"></label>
 <label>Frete (R$) <input name="frete" type="number" step="0.01" min="0" max="1000000" required></label>
 <label>Prazo de entrega <input name="prazo" required maxlength="80"></label>
 <button>Registrar proposta simulada</button>
@@ -30,44 +37,121 @@ body{margin:0;background:#eef2f5;color:#0b1f33;font:16px system-ui}main{max-widt
 </section>
 </main>
 <script>
-const pedido = document.querySelector('#pedido');
-const proposta = document.querySelector('#proposta');
-const confirmar = document.querySelector('#confirmar');
-const total = document.querySelector('#total');
-const comissao = document.querySelector('#comissao');
-const moeda = new Intl.NumberFormat('pt-BR', {style:'currency', currency:'BRL'});
-let valorMateriais;
-let confirmada = false;
+const catalogo = [
+  { nome: 'Laje H8', grupo: 'lajes', ficha: 'Treliça Gerdau 6.0/4.2/4.2', enchimento: true },
+  { nome: 'Laje H12', grupo: 'lajes', ficha: 'Treliça Gerdau 6.0/4.2/5.0', enchimento: true },
+  { nome: 'Laje H16', grupo: 'lajes', ficha: 'Treliça Gerdau 7.0/4.2/5.0 · enchimento a confirmar' },
+  { nome: 'Coluna 6 m · 4 barras de 5/16″', grupo: 'ferragens', ficha: 'Estribos 8 × 15 cm a cada 20 cm', preco: 108 },
+  { nome: 'Coluna 6 m · 4 barras de 3/8″', grupo: 'ferragens', ficha: 'Estribos 8 × 15 cm a cada 20 cm', preco: 126 },
+];
+
+const obter = id => document.getElementById(id);
+const pedido = obter('pedido');
+const proposta = obter('proposta');
+const confirmar = obter('confirmar');
+const campos = pedido.elements;
+const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const itens = [];
+let valores;
+
+function comissoes(lajes, ferragens) {
+  return [Math.round(lajes * 12 / 100), Math.round(ferragens * 5 / 100)];
+}
+
+function atualizarProduto() {
+  const produto = catalogo[Number(campos.produto.value)];
+  const laje = produto.grupo === 'lajes';
+  obter('campo-enchimento').hidden = !produto.enchimento;
+  obter('unidade').textContent = laje ? '(m²)' : '(peças)';
+  campos.quantidade.min = campos.quantidade.step = laje ? '0.01' : '1';
+  campos.quantidade.max = '10000';
+  obter('ficha').textContent = produto.ficha + (laje
+    ? ' · Medida fictícia: módulo de 1 × 1 m. Peso fictício: 10 kg/m².'
+    : ' · Peso fictício: 20 kg/peça. Referência: ' + moeda.format(produto.preco) + '/peça.');
+}
+
+function invalidarCotacao() {
+  obter('cotacao').hidden = true;
+  valores = null;
+}
+
+catalogo.forEach((produto, indice) => campos.produto.add(new Option(produto.nome, indice)));
+campos.produto.addEventListener('change', atualizarProduto);
+atualizarProduto();
+obter('adicionar').addEventListener('click', () => {
+  campos.quantidade.required = true;
+  const valida = campos.quantidade.reportValidity();
+  campos.quantidade.required = false;
+  if (!valida) return;
+  const produto = catalogo[Number(campos.produto.value)];
+  const quantidade = Number(campos.quantidade.value);
+  const variante = produto.enchimento ? ' · ' + campos.enchimento.value : '';
+  const unidade = produto.grupo === 'lajes' ? ' m²' : ' peça(s)';
+  const descricao = produto.nome + variante + ' · ' + quantidade.toLocaleString('pt-BR') + unidade;
+  const item = { produto, quantidade, descricao };
+  itens.push(item);
+  const li = document.createElement('li');
+  li.append(descricao + ' ');
+  const remover = document.createElement('button');
+  remover.type = 'button';
+  remover.textContent = 'Remover';
+  remover.addEventListener('click', () => {
+    itens.splice(itens.indexOf(item), 1);
+    li.remove();
+    invalidarCotacao();
+  });
+  li.append(remover);
+  obter('itens').append(li);
+  obter('aviso').textContent = '';
+  campos.quantidade.value = '';
+  invalidarCotacao();
+});
+
 pedido.addEventListener('submit', evento => {
   evento.preventDefault();
-  const dados = new FormData(pedido);
-  document.querySelector('#codigo').textContent = 'OF-' + Date.now().toString(36).toUpperCase();
-  document.querySelector('#resumo').textContent = dados.get('bairro') + ' · ' + dados.get('itens');
-  document.querySelector('#cotacao').hidden = false;
+  if (!itens.length) {
+    obter('aviso').textContent = 'Adicione pelo menos um produto à lista.';
+    return;
+  }
+  obter('codigo').textContent = 'OF-' + crypto.randomUUID().slice(0, 8).toUpperCase();
+  obter('resumo').textContent = campos.bairro.value + ' · ' + itens.map(item => item.descricao).join(' / ');
+  obter('cotacao').hidden = false;
   proposta.reset();
   proposta.hidden = false;
+  for (const grupo of ['lajes', 'ferragens']) {
+    const temGrupo = itens.some(item => item.produto.grupo === grupo);
+    obter('campo-' + grupo).hidden = !temGrupo;
+    proposta.elements[grupo].required = temGrupo;
+    proposta.elements[grupo].disabled = !temGrupo;
+  }
+  if (!proposta.elements.ferragens.disabled) {
+    proposta.elements.ferragens.value = itens.reduce((soma, item) =>
+      soma + (item.produto.preco || 0) * item.quantidade, 0);
+  }
+  valores = null;
   confirmar.hidden = true;
-  total.textContent = '';
-  comissao.textContent = '';
-  confirmada = false;
+  obter('total').textContent = '';
+  obter('comissao').textContent = '';
 });
+
 proposta.addEventListener('submit', evento => {
   evento.preventDefault();
-  if (confirmada) return;
   const dados = new FormData(proposta);
-  valorMateriais = Math.round(Number(dados.get('materiais')) * 100);
-  const frete = Math.round(Number(dados.get('frete')) * 100);
-  total.textContent = 'Total com frete: ' + moeda.format((valorMateriais + frete) / 100)
+  const centavos = campo => Math.round(Number(dados.get(campo)) * 100);
+  valores = [centavos('lajes'), centavos('ferragens')];
+  obter('total').textContent = 'Total com frete: ' + moeda.format((valores[0] + valores[1] + centavos('frete')) / 100)
     + ' · Entrega: ' + dados.get('prazo');
   confirmar.hidden = false;
 });
+
 confirmar.addEventListener('click', () => {
-  if (confirmada) return;
-  confirmada = true;
+  if (!valores) return;
+  const [lajes, ferragens] = comissoes(...valores);
+  valores = null;
   proposta.hidden = true;
   confirmar.hidden = true;
-  comissao.textContent = '1 compra confirmada. Comissão simulada de 3% sobre os materiais: '
-    + moeda.format(Math.round(valorMateriais * 0.03) / 100);
+  obter('comissao').textContent = 'Compra simulada confirmada. Comissão: ' + moeda.format((lajes + ferragens) / 100)
+    + ' (lajes 12%: ' + moeda.format(lajes / 100) + ' · ferragens 5%: ' + moeda.format(ferragens / 100) + ').';
 });
 </script>
 </html>
