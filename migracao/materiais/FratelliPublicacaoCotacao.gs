@@ -35,3 +35,32 @@ function prepararPublicacaoFratelli_(linha) {
     valor: JSON.stringify({ comprador, materiais, frete, prazo, total: totalCentavos / 100 }),
   };
 }
+
+ // Rode pelo editor do projeto externo, com a conta administradora.
+function importarCotacaoFratelli_(linha) {
+  const config = PropertiesService.getScriptProperties();
+  const admin = (config.getProperty('FRATELLI_TESTE_ADMIN') || '').trim().toLowerCase();
+  const email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+  if (!admin || email !== admin) throw new Error('Acesso administrativo necessário.');
+  const publicacao = prepararPublicacaoFratelli_(linha);
+  config.setProperty(publicacao.chave, publicacao.valor);
+}
+
+// Entrada para um projeto Web App isolado, executado como o visitante.
+function doGet(e) {
+  const cotacao = consultarCotacaoPublicadaFratelli(e && e.parameter && e.parameter.codigo);
+  if (!cotacao) return HtmlService.createHtmlOutput('<h1>Cotação não encontrada.</h1>');
+  const escapar = texto => String(texto).replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+  const linhas = [
+    'Materiais: ' + cotacao.materiais,
+    'Frete: ' + moeda.format(cotacao.frete),
+    'Prazo: ' + cotacao.prazo + ' dia(s)',
+    'Total: ' + moeda.format(cotacao.total),
+  ];
+  return HtmlService.createHtmlOutput('<main><h1>Minha cotação</h1>' +
+    linhas.map(linha => '<p>' + escapar(linha) + '</p>').join('') + '</main>')
+    .setTitle('Minha cotação | Fratelli')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
