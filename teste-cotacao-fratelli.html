@@ -11,13 +11,15 @@ body{margin:0;background:#eef2f5;color:#0b1f33;font:16px system-ui}main{max-widt
 <p>Fratelli Ferro e Aço · Lajes e ferragens</p>
 <p><small>Simulação local. Use dados fictícios.</small></p>
 <form id="pedido">
+<label>Cidade <input name="cidade" required maxlength="80"></label>
 <label>Bairro <input name="bairro" required maxlength="80"></label>
 <label>Produto <select name="produto"></select></label>
 <label id="campo-enchimento">Enchimento <select name="enchimento"><option>EPS (isopor)</option><option>Cerâmica</option></select></label>
 <p id="ficha" role="status"></p>
-<label id="campo-modo">Como quer informar a área?
-<select name="modo"><option value="area">Já sei a área em m²</option><option value="medidas">Tenho comprimento e largura</option></select></label>
+<label id="campo-modo">Medição da laje
+<select name="modo"><option value="area">Preciso de medição</option><option value="medidas">Já tenho as medidas</option></select></label>
 <div id="medidas" hidden>
+<label>Vão livre (m) <input name="vao" type="number" min="0.01" max="10000" step="0.01"></label>
 <label>Comprimento (m) <input name="comprimento" type="number" min="0.01" max="10000" step="0.01"></label>
 <label>Largura (m) <input name="largura" type="number" min="0.01" max="10000" step="0.01"></label>
 </div>
@@ -72,9 +74,9 @@ function atualizarProduto() {
   obter('campo-modo').hidden = !laje;
   obter('medidas').hidden = !porMedidas;
   obter('campo-quantidade').hidden = porMedidas;
-  campos.comprimento.disabled = campos.largura.disabled = !porMedidas;
+  campos.vao.disabled = campos.comprimento.disabled = campos.largura.disabled = !porMedidas;
   campos.quantidade.disabled = porMedidas;
-  obter('unidade').textContent = laje ? 'Área (m²)' : 'Quantidade (unidades)';
+  obter('unidade').textContent = laje ? 'Área aproximada (m²)' : 'Quantidade (unidades)';
   campos.quantidade.min = campos.quantidade.step = laje ? '0.01' : '1';
   campos.quantidade.max = '10000';
   obter('ficha').textContent = produto.ficha;
@@ -91,7 +93,7 @@ campos.modo.addEventListener('change', atualizarProduto);
 atualizarProduto();
 obter('adicionar').addEventListener('click', () => {
   const porMedidas = campos.quantidade.disabled;
-  for (const campo of porMedidas ? [campos.comprimento, campos.largura] : [campos.quantidade]) {
+  for (const campo of porMedidas ? [campos.vao, campos.comprimento, campos.largura] : [campos.quantidade]) {
     campo.required = true;
     const valido = campo.reportValidity();
     campo.required = false;
@@ -107,8 +109,8 @@ obter('adicionar').addEventListener('click', () => {
   }
   const medidas = porMedidas
     ? ' (' + [campos.comprimento, campos.largura].map(campo =>
-      Number(campo.value).toLocaleString('pt-BR') + ' m').join(' × ') + ')'
-    : '';
+      Number(campo.value).toLocaleString('pt-BR') + ' m').join(' × ') + '; vão livre: ' + Number(campos.vao.value).toLocaleString('pt-BR') + ' m)'
+    : produto.grupo === 'lajes' ? ' · Preciso de medição' : '';
   const variante = produto.enchimento ? ' · ' + campos.enchimento.value : '';
   const unidade = produto.grupo === 'lajes' ? ' m²' : ' peça(s)';
   const descricao = produto.nome + variante + ' · ' + quantidade.toLocaleString('pt-BR', {maximumFractionDigits: 4}) + unidade + medidas;
@@ -127,7 +129,7 @@ obter('adicionar').addEventListener('click', () => {
   li.append(remover);
   obter('itens').append(li);
   obter('aviso').textContent = '';
-  campos.quantidade.value = campos.comprimento.value = campos.largura.value = '';
+  campos.quantidade.value = campos.comprimento.value = campos.largura.value = campos.vao.value = '';
   invalidarCotacao();
 });
 
@@ -138,7 +140,7 @@ pedido.addEventListener('submit', evento => {
     return;
   }
   obter('codigo').textContent = 'OF-' + crypto.randomUUID().slice(0, 8).toUpperCase();
-  obter('resumo').textContent = campos.bairro.value + ' · ' + itens.map(item => item.descricao).join(' / ');
+  obter('resumo').textContent = campos.cidade.value.trim() + ' · ' + campos.bairro.value.trim() + ' · ' + itens.map(item => item.descricao).join(' / ');
   obter('cotacao').hidden = false;
   proposta.reset();
   proposta.hidden = false;
