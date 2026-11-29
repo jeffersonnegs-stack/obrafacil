@@ -15,11 +15,17 @@ body{margin:0;background:#eef2f5;color:#0b1f33;font:16px system-ui}main{max-widt
 <label>Produto <select name="produto"></select></label>
 <label id="campo-enchimento">Enchimento <select name="enchimento"><option>EPS (isopor)</option><option>Cerâmica</option></select></label>
 <p id="ficha" role="status"></p>
-<label>Quantidade <span id="unidade"></span><input name="quantidade" type="number"  ></label>
+<label id="campo-modo">Como quer informar a área?
+<select name="modo"><option value="area">Já sei a área em m²</option><option value="medidas">Tenho comprimento e largura</option></select></label>
+<div id="medidas" hidden>
+<label>Comprimento (m) <input name="comprimento" type="number" min="0.01" max="10000" step="0.01"></label>
+<label>Largura (m) <input name="largura" type="number" min="0.01" max="10000" step="0.01"></label>
+</div>
+<label id="campo-quantidade"><span id="unidade"></span><input name="quantidade" type="number"></label>
 <button type="button" id="adicionar">Adicionar à lista</button>
 <ul id="itens"></ul>
 <p id="aviso" role="status"></p>
-<button>Gerar cotação</button>
+<button>Montar pedido de orçamento</button>
 </form>
 <section id="cotacao" hidden>
 <h2>Cotação <span id="codigo"></span></h2>
@@ -29,7 +35,7 @@ body{margin:0;background:#eef2f5;color:#0b1f33;font:16px system-ui}main{max-widt
 <label id="campo-ferragens">Subtotal de ferragens (R$) <input name="ferragens" type="number" step="0.01" min="0.01" max="1000000"></label>
 <label>Frete (R$) <input name="frete" type="number" step="0.01" min="0" max="1000000" required></label>
 <label>Prazo de entrega <input name="prazo" required maxlength="80"></label>
-<button>Registrar proposta simulada</button>
+<button>Registrar resposta simulada da loja</button>
 </form>
 <p id="total" role="status"></p>
 <button type="button" id="confirmar" hidden>Confirmar compra simulada</button>
@@ -41,8 +47,8 @@ const catalogo = [
   { nome: 'Laje H8', grupo: 'lajes', ficha: 'Treliça Gerdau 6.0/4.2/4.2', enchimento: true },
   { nome: 'Laje H12', grupo: 'lajes', ficha: 'Treliça Gerdau 6.0/4.2/5.0', enchimento: true },
   { nome: 'Laje H16', grupo: 'lajes', ficha: 'Treliça Gerdau 7.0/4.2/5.0 · enchimento a confirmar' },
-  { nome: 'Coluna 6 m · 4 barras de 5/16″', grupo: 'ferragens', ficha: 'Estribos 8 × 15 cm a cada 20 cm', preco: 108 },
-  { nome: 'Coluna 6 m · 4 barras de 3/8″', grupo: 'ferragens', ficha: 'Estribos 8 × 15 cm a cada 20 cm', preco: 126 },
+  { nome: 'Coluna 6 m · 4 barras de 5/16″', grupo: 'ferragens', ficha: 'Estribos 8 × 15 cm a cada 20 cm' },
+  { nome: 'Coluna 6 m · 4 barras de 3/8″', grupo: 'ferragens', ficha: 'Estribos 8 × 15 cm a cada 20 cm' },
 ];
 
 const obter = id => document.getElementById(id);
@@ -62,12 +68,16 @@ function atualizarProduto() {
   const produto = catalogo[Number(campos.produto.value)];
   const laje = produto.grupo === 'lajes';
   obter('campo-enchimento').hidden = !produto.enchimento;
-  obter('unidade').textContent = laje ? '(m²)' : '(peças)';
+  const porMedidas = laje && campos.modo.value === 'medidas';
+  obter('campo-modo').hidden = !laje;
+  obter('medidas').hidden = !porMedidas;
+  obter('campo-quantidade').hidden = porMedidas;
+  campos.comprimento.disabled = campos.largura.disabled = !porMedidas;
+  campos.quantidade.disabled = porMedidas;
+  obter('unidade').textContent = laje ? 'Área (m²)' : 'Quantidade (unidades)';
   campos.quantidade.min = campos.quantidade.step = laje ? '0.01' : '1';
   campos.quantidade.max = '10000';
-  obter('ficha').textContent = produto.ficha + (laje
-    ? ' · Medida fictícia: módulo de 1 × 1 m. Peso fictício: 10 kg/m².'
-    : ' · Peso fictício: 20 kg/peça. Referência: ' + moeda.format(produto.preco) + '/peça.');
+  obter('ficha').textContent = produto.ficha;
 }
 
 function invalidarCotacao() {
@@ -77,17 +87,31 @@ function invalidarCotacao() {
 
 catalogo.forEach((produto, indice) => campos.produto.add(new Option(produto.nome, indice)));
 campos.produto.addEventListener('change', atualizarProduto);
+campos.modo.addEventListener('change', atualizarProduto);
 atualizarProduto();
 obter('adicionar').addEventListener('click', () => {
-  campos.quantidade.required = true;
-  const valida = campos.quantidade.reportValidity();
-  campos.quantidade.required = false;
-  if (!valida) return;
+  const porMedidas = campos.quantidade.disabled;
+  for (const campo of porMedidas ? [campos.comprimento, campos.largura] : [campos.quantidade]) {
+    campo.required = true;
+    const valido = campo.reportValidity();
+    campo.required = false;
+    if (!valido) return;
+  }
   const produto = catalogo[Number(campos.produto.value)];
-  const quantidade = Number(campos.quantidade.value);
+  const quantidade = porMedidas
+    ? Number((Number(campos.comprimento.value) * Number(campos.largura.value)).toFixed(4))
+    : Number(campos.quantidade.value);
+  if (quantidade > 10000) {
+    obter('aviso').textContent = 'Informe uma área de até 10.000 m².';
+    return;
+  }
+  const medidas = porMedidas
+    ? ' (' + [campos.comprimento, campos.largura].map(campo =>
+      Number(campo.value).toLocaleString('pt-BR') + ' m').join(' × ') + ')'
+    : '';
   const variante = produto.enchimento ? ' · ' + campos.enchimento.value : '';
   const unidade = produto.grupo === 'lajes' ? ' m²' : ' peça(s)';
-  const descricao = produto.nome + variante + ' · ' + quantidade.toLocaleString('pt-BR') + unidade;
+  const descricao = produto.nome + variante + ' · ' + quantidade.toLocaleString('pt-BR', {maximumFractionDigits: 4}) + unidade + medidas;
   const item = { produto, quantidade, descricao };
   itens.push(item);
   const li = document.createElement('li');
@@ -103,7 +127,7 @@ obter('adicionar').addEventListener('click', () => {
   li.append(remover);
   obter('itens').append(li);
   obter('aviso').textContent = '';
-  campos.quantidade.value = '';
+  campos.quantidade.value = campos.comprimento.value = campos.largura.value = '';
   invalidarCotacao();
 });
 
@@ -123,10 +147,6 @@ pedido.addEventListener('submit', evento => {
     obter('campo-' + grupo).hidden = !temGrupo;
     proposta.elements[grupo].required = temGrupo;
     proposta.elements[grupo].disabled = !temGrupo;
-  }
-  if (!proposta.elements.ferragens.disabled) {
-    proposta.elements.ferragens.value = itens.reduce((soma, item) =>
-      soma + (item.produto.preco || 0) * item.quantidade, 0);
   }
   valores = null;
   confirmar.hidden = true;
