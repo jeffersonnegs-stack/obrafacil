@@ -64,3 +64,26 @@ function doGet(e) {
     .setTitle('Minha cotação | Fratelli')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
+
+/** Execute pelo editor. As propriedades são configuradas no projeto de teste. */
+function publicarCotacaoDaPlanilhaFratelli() {
+  const config = PropertiesService.getScriptProperties();
+  const admin = (config.getProperty('FRATELLI_TESTE_ADMIN') || '').trim().toLowerCase();
+  const conta = (Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+  if (!admin || conta !== admin) throw new Error('Acesso administrativo necessário.');
+
+  const planilhaId = (config.getProperty('FRATELLI_PLANILHA_TESTE_ID') || '').trim();
+  const codigo = (config.getProperty('FRATELLI_COTACAO_TESTE_CODIGO') || '').trim().toUpperCase();
+  if (!planilhaId || !/^OF-[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}$/.test(codigo)) {
+    throw new Error('Configure o ID da planilha de teste e o código da cotação.');
+  }
+  const aba = SpreadsheetApp.openById(planilhaId).getSheetByName('Cotacoes_Catalogo_Teste');
+  if (!aba || aba.getLastRow() < 2 || aba.getRange('J1').getValue() !== 'Conta compradora') {
+    throw new Error('Confira a aba de teste e a coluna Conta compradora.');
+  }
+  const celula = aba.getRange(2, 1, aba.getLastRow() - 1, 1)
+    .createTextFinder(codigo).matchEntireCell(true).findNext();
+  if (!celula) throw new Error('Cotação não encontrada.');
+  importarCotacaoFratelli_(aba.getRange(celula.getRow(), 1, 1, 10).getValues()[0]);
+  console.log('Cotação de teste publicada: ' + codigo);
+}
