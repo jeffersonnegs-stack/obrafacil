@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Prévia do alerta | Obra Fácil</title><link rel="stylesheet" href="css/app.css?v=abertura-1"><style>#tela-selecao{display:flex;min-height:0}.teste{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding:12px;background:#173047;color:white}.teste button{padding:8px 10px;border:1px solid #adc1d3;border-radius:6px;background:#0b1f33;color:white;font:inherit}.teste strong{width:100%;text-align:center}#atalho-pedidos-piloto{font:inherit;width:100%}#atalho-pedidos-piloto.tem-resposta{background:#ff9a37;border-color:#ff9a37}#atalho-pedidos-piloto.tem-resposta .sel-titulo,#atalho-pedidos-piloto.tem-resposta .sel-desc{color:#0b1f33}.pedidos-teste{width:min(420px,90vw);box-sizing:border-box;padding:20px;border:1px solid #adc1d3;border-radius:12px;background:#0b1f33;color:white}.pedidos-teste::backdrop{background:#0008}.pedidos-teste details{margin:12px 0}.pedidos-teste summary{cursor:pointer}</style><div class="teste"><strong>Prévia do piloto · dados fictícios</strong><button type="button" id="simular">Simular 3 respostas</button><button type="button" id="limpar">Limpar simulação</button></div><div id="tela-selecao">
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Prévia do alerta | Obra Fácil</title><link rel="stylesheet" href="css/app.css?v=abertura-1"><style>#tela-selecao{display:flex;min-height:0}.teste{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding:12px;background:#173047;color:white}.teste button{padding:8px 10px;border:1px solid #adc1d3;border-radius:6px;background:#0b1f33;color:white;font:inherit}.teste strong{width:100%;text-align:center}#atalho-pedidos-piloto{font:inherit;width:100%}#atalho-pedidos-piloto.tem-resposta{background:#ff9a37;border-color:#ff9a37}#atalho-pedidos-piloto.tem-resposta .sel-titulo,#atalho-pedidos-piloto.tem-resposta .sel-desc{color:#0b1f33}.pedidos-teste{width:min(420px,90vw);box-sizing:border-box;padding:20px;border:1px solid #adc1d3;border-radius:12px;background:#0b1f33;color:white}.pedidos-teste::backdrop{background:#0008}.pedidos-teste details{margin:12px 0}.pedidos-teste summary{cursor:pointer}.google-teste{flex-basis:100%;display:grid;justify-items:center;gap:6px}.google-teste p{margin:0;text-align:center}</style><div class="teste"><strong>Prévia do piloto · dados fictícios</strong><button type="button" id="simular">Simular 3 respostas</button><button type="button" id="limpar">Limpar simulação</button><div class="google-teste"><div id="google-botao"></div><p id="google-estado" role="status">Carregando conexão de teste…</p></div></div><div id="tela-selecao">
   <div class="sel-logo"><img src="assets/icons/icon-192.png" width="192" height="192" alt="Obra Fácil"></div>
   <div class="sel-slogan">Gestão Inteligente</div>
   <p class="sel-pergunta">Como podemos te ajudar hoje?</p>
@@ -85,4 +85,26 @@ document.getElementById('limpar').onclick = () => {
 };
 pedidos.onclick = abrirPedidos;
 atualizarAlerta();
+</script>
+<script>
+const estadoGoogle = document.getElementById('google-estado');
+const bibliotecaGoogle = document.createElement('script');
+bibliotecaGoogle.src = 'https://accounts.google.com/gsi/client';
+bibliotecaGoogle.async = true;
+bibliotecaGoogle.addEventListener('load', () => {
+  google.accounts.id.initialize({
+    client_id: '913143697622-3gqdc5t7k8d4ooctbvm7mdh938o5e2k7.apps.googleusercontent.com',
+    callback: ({ credential }) => {
+      if (credential) estadoGoogle.textContent = 'O Google retornou a credencial de teste. A consulta de pedidos ainda está pendente.';
+    },
+  });
+  google.accounts.id.renderButton(document.getElementById('google-botao'), {
+    theme: 'outline', size: 'large', locale: 'pt-BR',
+  });
+  estadoGoogle.textContent = '';
+});
+bibliotecaGoogle.addEventListener('error', () => {
+  estadoGoogle.textContent = 'Não foi possível carregar o botão do Google.';
+});
+document.head.append(bibliotecaGoogle);
 </script></html>
