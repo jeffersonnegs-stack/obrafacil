@@ -69,15 +69,21 @@
       <div class="sel-desc">Acesse leads e encontre novos clientes</div>
     </div>
   </div>
+  <a id="atalho-cotar-piloto" class="sel-card" hidden style="display:none;color:inherit;text-decoration:none;margin-top:12px" href="https://script.google.com/macros/s/AKfycbwmmDdtEQxnDN2QW-OC84mOStwkJONgwmByTRovHoh3bikaxJIn651b516NlCXL9Ww/exec?visao=cliente-piloto" target="_blank" rel="noopener noreferrer">
+    <span class="sel-titulo">Cotar materiais</span>
+    <span class="sel-desc">Montar uma lista e pedir orçamento à Fratelli</span>
+  </a>
   <a id="atalho-pedidos-piloto" class="sel-card" hidden style="display:none;color:inherit;text-decoration:none;margin-top:12px" href="https://script.google.com/macros/s/AKfycbwmmDdtEQxnDN2QW-OC84mOStwkJONgwmByTRovHoh3bikaxJIn651b516NlCXL9Ww/exec?visao=meus-pedidos" target="_blank" rel="noopener noreferrer">
     <span class="sel-titulo">Meus pedidos</span>
     <span class="sel-desc">Consultar orçamentos da Fratelli</span>
   </a>
   <script>
     if (new URLSearchParams(window.location.search).get('piloto') === 'fratelli') {
-      const atalho = document.getElementById('atalho-pedidos-piloto');
-      atalho.hidden = false;
-      atalho.style.display = '';
+      for (const id of ['atalho-cotar-piloto', 'atalho-pedidos-piloto']) {
+        const atalho = document.getElementById(id);
+        atalho.hidden = false;
+        atalho.style.display = '';
+      }
     }
   </script>
   <div class="sel-rodape">ObraFácil • Itapetininga • SP</div>
