@@ -1,0 +1,44 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Prévia do alerta | Obra Fácil</title><link rel="stylesheet" href="css/app.css?v=abertura-1"><style>.teste{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding:12px;background:#173047;color:white}.teste button{padding:8px 10px;border:1px solid #adc1d3;border-radius:6px;background:#0b1f33;color:white;font:inherit}.teste strong{width:100%;text-align:center}#atalho-pedidos-piloto{font:inherit;width:100%}#alerta-pedidos-teste{min-height:17px}#alerta-pedidos-teste.sem-alerta{visibility:hidden}</style><div class="teste"><strong>Prévia do piloto · dados fictícios</strong><button type="button" id="simular">Simular resposta nova</button><button type="button" id="limpar">Limpar simulação</button></div><div id="tela-selecao">
+  <div class="sel-logo"><img src="assets/icons/icon-192.png" width="192" height="192" alt="Obra Fácil"></div>
+  <div class="sel-slogan">Gestão Inteligente</div>
+  <p class="sel-pergunta">Como podemos te ajudar hoje?</p>
+    <div class="sel-cards">
+    <div class="sel-card">
+      <span class="sel-icone">🏠</span>
+      <div class="sel-titulo">Preciso de uma obra</div>
+      <div class="sel-desc">Solicite orçamento e encontre o profissional certo</div>
+    </div>
+    <div class="sel-card">
+      <span class="sel-icone">🔨</span>
+      <div class="sel-titulo">Sou Profissional</div>
+      <div class="sel-desc">Acesse leads e encontre novos clientes</div>
+    </div>
+  </div>
+  <div id="cards-fratelli" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%;max-width:400px;margin-top:12px">
+  <div id="atalho-cotar-piloto" class="sel-card" style="min-width:0;display:flex;flex-direction:column;justify-content:center;padding:12px 8px;text-decoration:none;overflow-wrap:anywhere">
+    <span class="sel-titulo">Cotar materiais</span>
+    <span class="sel-desc">Montar uma lista e pedir orçamento à Fratelli</span>
+  </div>
+  <button type="button" id="atalho-pedidos-piloto" class="sel-card" style="min-width:0;display:flex;flex-direction:column;justify-content:center;padding:12px 8px;text-decoration:none;overflow-wrap:anywhere">
+    <span class="sel-titulo">Meus pedidos</span>
+    <span class="sel-desc">Consultar orçamentos da Fratelli</span>
+    <span id="alerta-pedidos-teste" hidden role="status" style="color:#ffcb94;font-size:11px;font-weight:700"></span>
+  </button>
+  </div>
+  <div class="sel-rodape">ObraFácil • Itapetininga • SP</div>
+</div>
+
+<script>
+const pedidos=document.getElementById('atalho-pedidos-piloto');
+const alerta=document.getElementById('alerta-pedidos-teste');
+function mostrarResposta(nova){
+  pedidos.style.boxShadow=nova?'inset 0 0 0 2px #ff9a37':'';
+  alerta.textContent=nova?'1 resposta nova':'Sem respostas novas';
+  alerta.classList.toggle('sem-alerta',!nova);
+  alerta.hidden=false;
+}
+document.getElementById('simular').onclick=()=>mostrarResposta(true);
+document.getElementById('limpar').onclick=()=>mostrarResposta(false);
+pedidos.onclick=()=>mostrarResposta(false);
+mostrarResposta(false);
+</script></html>
