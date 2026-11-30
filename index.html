@@ -69,7 +69,7 @@
       <div class="sel-desc">Acesse leads e encontre novos clientes</div>
     </div>
   </div>
-  <div id="cards-fratelli" hidden style="display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%;max-width:400px;margin-top:12px">
+  <div id="cards-fratelli" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%;max-width:400px;margin-top:12px">
   <a id="atalho-cotar-piloto" class="sel-card" style="min-width:0;display:flex;flex-direction:column;justify-content:center;padding:12px 8px;text-decoration:none;overflow-wrap:anywhere" href="https://script.google.com/macros/s/AKfycbwmmDdtEQxnDN2QW-OC84mOStwkJONgwmByTRovHoh3bikaxJIn651b516NlCXL9Ww/exec?visao=cliente-piloto" target="_blank" rel="noopener noreferrer">
     <span class="sel-titulo">Cotar materiais</span>
     <span class="sel-desc">Montar uma lista e pedir orçamento à Fratelli</span>
@@ -79,13 +79,6 @@
     <span class="sel-desc">Consultar orçamentos da Fratelli</span>
   </a>
   </div>
-  <script>
-    if (new URLSearchParams(window.location.search).get('piloto') === 'fratelli') {
-      const cards = document.getElementById('cards-fratelli');
-      cards.hidden = false;
-      cards.style.display = 'grid';
-    }
-  </script>
   <div class="sel-rodape">ObraFácil • Itapetininga • SP</div>
 </div>
 
