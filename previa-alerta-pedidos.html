@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Prévia do alerta | Obra Fácil</title><link rel="stylesheet" href="css/app.css?v=abertura-1"><style>#tela-selecao{display:flex;min-height:0}.teste{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding:12px;background:#173047;color:white}.teste button{padding:8px 10px;border:1px solid #adc1d3;border-radius:6px;background:#0b1f33;color:white;font:inherit}.teste strong{width:100%;text-align:center}#atalho-pedidos-piloto{font:inherit;width:100%}#atalho-pedidos-piloto.tem-resposta{background:#ff9a37;border-color:#ff9a37}#atalho-pedidos-piloto.tem-resposta .sel-titulo,#atalho-pedidos-piloto.tem-resposta .sel-desc{color:#0b1f33}</style><div class="teste"><strong>Prévia do piloto · dados fictícios</strong><button type="button" id="simular">Simular resposta nova</button><button type="button" id="limpar">Limpar simulação</button></div><div id="tela-selecao">
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Prévia do alerta | Obra Fácil</title><link rel="stylesheet" href="css/app.css?v=abertura-1"><style>#tela-selecao{display:flex;min-height:0}.teste{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding:12px;background:#173047;color:white}.teste button{padding:8px 10px;border:1px solid #adc1d3;border-radius:6px;background:#0b1f33;color:white;font:inherit}.teste strong{width:100%;text-align:center}#atalho-pedidos-piloto{font:inherit;width:100%}#atalho-pedidos-piloto.tem-resposta{background:#ff9a37;border-color:#ff9a37}#atalho-pedidos-piloto.tem-resposta .sel-titulo,#atalho-pedidos-piloto.tem-resposta .sel-desc{color:#0b1f33}.pedidos-teste{width:min(420px,90vw);box-sizing:border-box;padding:20px;border:1px solid #adc1d3;border-radius:12px;background:#0b1f33;color:white}.pedidos-teste::backdrop{background:#0008}.pedidos-teste details{margin:12px 0}.pedidos-teste summary{cursor:pointer}</style><div class="teste"><strong>Prévia do piloto · dados fictícios</strong><button type="button" id="simular">Simular 3 respostas</button><button type="button" id="limpar">Limpar simulação</button></div><div id="tela-selecao">
   <div class="sel-logo"><img src="assets/icons/icon-192.png" width="192" height="192" alt="Obra Fácil"></div>
   <div class="sel-slogan">Gestão Inteligente</div>
   <p class="sel-pergunta">Como podemos te ajudar hoje?</p>
@@ -27,21 +27,62 @@
   <div class="sel-rodape">ObraFácil • Itapetininga • SP</div>
 </div>
 
+<dialog class="pedidos-teste" id="lista-pedidos-teste" aria-labelledby="titulo-pedidos-teste">
+  <h2 id="titulo-pedidos-teste">Meus pedidos</h2>
+  <p>Respostas simuladas da Fratelli</p>
+  <div id="respostas-teste"></div>
+  <form method="dialog"><button>Voltar</button></form>
+</dialog>
+
 <script>
 const pedidos=document.getElementById('atalho-pedidos-piloto');
-const chaveTeste = 'obrafacil-previa-resposta-nova';
-function mostrarResposta(nova) {
-  pedidos.classList.toggle('tem-resposta', nova);
-  if (nova) {
-    pedidos.setAttribute('aria-label', 'Meus pedidos, resposta nova');
-    localStorage.setItem(chaveTeste, '1');
-  } else {
-    pedidos.removeAttribute('aria-label');
-    localStorage.removeItem(chaveTeste);
-  }
+const chaveTeste = 'obrafacil-previa-tres-respostas';
+const lista = document.getElementById('lista-pedidos-teste');
+const respostas = document.getElementById('respostas-teste');
+const simulacoes = [
+  { titulo: 'Laje H8 com EPS', texto: 'A loja pediu as medidas para calcular o orçamento.' },
+  { titulo: 'Laje H12 com cerâmica', texto: 'A loja pediu o bairro para calcular o frete.' },
+  { titulo: 'Colunas de 6 m', texto: 'A loja confirmou que pode cotar as peças.' },
+];
+let leituras = JSON.parse(localStorage.getItem(chaveTeste) || '[]');
+
+function atualizarAlerta() {
+  const temRespostaNova = leituras.includes(false);
+  pedidos.classList.toggle('tem-resposta', temRespostaNova);
+  pedidos.setAttribute('aria-label', temRespostaNova ? 'Meus pedidos, respostas novas' : 'Meus pedidos');
+  localStorage.setItem(chaveTeste, JSON.stringify(leituras));
 }
-document.getElementById('simular').onclick = () => mostrarResposta(true);
-document.getElementById('limpar').onclick = () => mostrarResposta(false);
-pedidos.onclick = () => mostrarResposta(false);
-mostrarResposta(localStorage.getItem(chaveTeste) === '1');
+
+function abrirPedidos() {
+  respostas.replaceChildren();
+  if (!leituras.length) respostas.textContent = 'Nenhuma resposta simulada.';
+  leituras.forEach((vista, indice) => {
+    const { titulo, texto } = simulacoes[indice];
+    const pedido = document.createElement('details');
+    const resumo = document.createElement('summary');
+    const resposta = document.createElement('p');
+    resumo.textContent = vista ? titulo : titulo + ' · Nova';
+    resposta.textContent = texto;
+    pedido.append(resumo, resposta);
+    pedido.addEventListener('toggle', () => {
+      if (!pedido.open || leituras[indice] !== false) return;
+      leituras[indice] = true;
+      resumo.textContent = titulo;
+      atualizarAlerta();
+    });
+    respostas.append(pedido);
+  });
+  lista.showModal();
+}
+
+document.getElementById('simular').onclick = () => {
+  leituras = simulacoes.map(() => false);
+  atualizarAlerta();
+};
+document.getElementById('limpar').onclick = () => {
+  leituras = [];
+  atualizarAlerta();
+};
+pedidos.onclick = abrirPedidos;
+atualizarAlerta();
 </script></html>
