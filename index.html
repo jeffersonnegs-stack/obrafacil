@@ -77,19 +77,15 @@
   <a id="atalho-pedidos-piloto" class="sel-card" style="min-width:0;display:flex;flex-direction:column;justify-content:center;padding:12px 8px;text-decoration:none;overflow-wrap:anywhere" href="https://script.google.com/macros/s/AKfycbwmmDdtEQxnDN2QW-OC84mOStwkJONgwmByTRovHoh3bikaxJIn651b516NlCXL9Ww/exec?visao=meus-pedidos" target="_blank" rel="noopener noreferrer">
     <span class="sel-titulo">Meus pedidos</span>
     <span class="sel-desc">Consultar orçamentos da Fratelli</span>
-    <span id="alerta-pedidos-teste" hidden role="status" style="color:#ffcb94;font-size:11px;font-weight:700"></span>
   </a>
   </div>
-  <script>
-    const respostasSimuladas = Number(new URLSearchParams(location.search).get('respostas-teste'));
-    if (Number.isSafeInteger(respostasSimuladas) && respostasSimuladas > 0) {
-      const pedidos = document.getElementById('atalho-pedidos-piloto');
-      pedidos.style.boxShadow = 'inset 0 0 0 2px #ff9a37';
-      const alerta = document.getElementById('alerta-pedidos-teste');
-      alerta.textContent = respostasSimuladas === 1 ? '1 resposta nova (teste)' : respostasSimuladas + ' respostas novas (teste)';
-      alerta.hidden = false;
-    }
-  </script>
+  <details style="margin-top:16px;text-align:center;color:#fff">
+    <summary>Avisos do piloto</summary>
+    <button type="button" id="ativar-avisos-piloto">Ativar avisos</button>
+    <button type="button" id="copiar-avisos-piloto" hidden>Copiar código do aparelho</button>
+    <p id="estado-avisos-piloto" role="status"></p>
+    <a style="color:inherit" href="https://script.google.com/macros/s/AKfycbyGXPr3IRTfq9SOflFJFpnOcqz9o1XAk24z0KMvcuVL/dev?visao=vincular-push-teste" target="_blank" rel="noopener noreferrer">Abrir vínculo do piloto</a>
+  </details>
   <div class="sel-rodape">ObraFácil • Itapetininga • SP</div>
 </div>
 
@@ -391,6 +387,64 @@
 <!-- Firebase -->
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js"></script>
+<script>
+(() => {
+  const botao = document.getElementById('ativar-avisos-piloto');
+  const copiar = document.getElementById('copiar-avisos-piloto');
+  const estado = document.getElementById('estado-avisos-piloto');
+  let codigoAparelho = '';
+
+  const registro = 'serviceWorker' in navigator
+    ? navigator.serviceWorker.register('./sw.js').catch(() => null)
+    : Promise.resolve(null);
+
+  botao.addEventListener('click', async () => {
+    botao.disabled = true;
+    copiar.hidden = true;
+    codigoAparelho = '';
+    try {
+      if (!window.firebase || !('Notification' in window)) {
+        throw new Error('Notificações indisponíveis neste navegador.');
+      }
+      if (await Notification.requestPermission() !== 'granted') {
+        estado.textContent = 'Permita as notificações para continuar.';
+        return;
+      }
+      if (!await registro) throw new Error('Serviço indisponível.');
+      const ativo = await navigator.serviceWorker.ready;
+      const app = firebase.apps.find(app => app.name === 'avisos-piloto') || firebase.initializeApp({
+  "apiKey": "AIzaSyC1C5YoqnFqu1tw5mYdV_X_9IUTg5juHFs",
+  "authDomain": "obrafacil-avisos-piloto.firebaseapp.com",
+  "projectId": "obrafacil-avisos-piloto",
+  "storageBucket": "obrafacil-avisos-piloto.firebasestorage.app",
+  "messagingSenderId": "518956918554",
+  "appId": "1:518956918554:web:b6baa7d7187f88380b6ea3"
+}, 'avisos-piloto');
+      codigoAparelho = await app.messaging().getToken({
+        vapidKey: 'BCcGyIGzdtbzSTef-4AuJIWAdCHtWh9Z8bp3rOp9Ni0rPjcMMmFJykXXySvOkyvdbx0o--6L6ABTx-coK6xQU4k',
+        serviceWorkerRegistration: ativo,
+      });
+      if (!codigoAparelho) throw new Error('Inscrição indisponível.');
+      copiar.hidden = false;
+      estado.textContent = 'Copie o código e conclua o vínculo no piloto.';
+    } catch {
+      estado.textContent = 'Não foi possível ativar os avisos.';
+    } finally {
+      botao.disabled = false;
+    }
+  });
+
+  copiar.addEventListener('click', async () => {
+    if (!codigoAparelho) return;
+    try {
+      await navigator.clipboard.writeText(codigoAparelho);
+      estado.textContent = 'Código copiado. Abra o vínculo do piloto e cole o código.';
+    } catch {
+      estado.textContent = 'Não foi possível copiar o código.';
+    }
+  });
+})();
+</script>
 
 <!-- Scripts — ordem importa -->
 <script src="js/config.js?v=api-com-sessao-1"></script>
