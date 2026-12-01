@@ -33,3 +33,16 @@ function consultarAvisoFratelliComGoogle_(credencial) {
   });
   return { temRespostaNova };
 }
+
+/** Adaptador POST para uma implantação isolada do piloto. */
+function responderConsultaAvisosFratelliTeste_(evento) {
+  let resposta = { sucesso: false };
+  try {
+    const credencial = evento && evento.parameter && evento.parameter.credencial;
+    resposta = { sucesso: true, ...consultarAvisoFratelliComGoogle_(credencial) };
+  } catch (_) {
+    // O resultado público não inclui dados da conta nem detalhes da falha.
+  }
+  return ContentService.createTextOutput(JSON.stringify(resposta))
+    .setMimeType(ContentService.MimeType.JSON);
+}
