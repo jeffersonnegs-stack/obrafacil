@@ -23,6 +23,11 @@
   <link rel="stylesheet" href="css/app.css?v=abertura-1">
 
   <title>ObraFácil</title>
+<style>
+#atalho-pedidos-piloto.tem-resposta { background: #ff9a37; border-color: #ff9a37; }
+#atalho-pedidos-piloto.tem-resposta .sel-titulo,
+#atalho-pedidos-piloto.tem-resposta .sel-desc { color: #0b1f33; }
+</style>
 </head>
 <body>
 
@@ -81,6 +86,7 @@
   </div>
   <details style="margin-top:16px;text-align:center;color:#fff">
     <summary>Avisos do piloto</summary>
+    <div id="conta-avisos-piloto"></div>
     <button type="button" id="ativar-avisos-piloto">Ativar avisos</button>
     <button type="button" id="copiar-avisos-piloto" hidden>Copiar código do aparelho</button>
     <p id="estado-avisos-piloto" role="status"></p>
@@ -550,5 +556,64 @@
 })();
 </script>
 
+<script>
+(() => {
+  const destino = document.querySelector('meta[name="obrafacil-consulta-avisos"]')?.content;
+  if (!destino) return;
+
+  const card = document.getElementById('atalho-pedidos-piloto');
+  const botao = document.getElementById('conta-avisos-piloto');
+  const estado = document.getElementById('estado-avisos-piloto');
+  let credencial = '';
+  let consultaAtual;
+
+  async function atualizar() {
+    if (!credencial || document.hidden) return;
+    consultaAtual?.abort();
+    const consulta = new AbortController();
+    consultaAtual = consulta;
+    try {
+      const resposta = await fetch(destino, {
+        method: 'POST',
+        credentials: 'omit',
+        body: new URLSearchParams({ credencial }),
+        signal: consulta.signal,
+      });
+      if (!resposta.ok) throw new Error('Consulta indisponível.');
+      const resultado = await resposta.json();
+      if (consulta.signal.aborted) return;
+      if (resultado.sucesso !== true || typeof resultado.temRespostaNova !== 'boolean') {
+        credencial = '';
+        card.classList.remove('tem-resposta');
+        estado.textContent = 'Conecte sua conta Google para consultar os avisos.';
+        return;
+      }
+      card.classList.toggle('tem-resposta', resultado.temRespostaNova);
+      estado.textContent = '';
+    } catch {
+      if (!consulta.signal.aborted) estado.textContent = 'Consulta de avisos indisponível.';
+    }
+  }
+
+  const googleScript = document.createElement('script');
+  googleScript.src = 'https://accounts.google.com/gsi/client';
+  googleScript.async = true;
+  googleScript.onload = () => {
+    google.accounts.id.initialize({
+      client_id: '913143697622-3gqdc5t7k8d4ooctbvm7mdh938o5e2k7.apps.googleusercontent.com',
+      callback: resposta => {
+        credencial = resposta.credential;
+        card.classList.remove('tem-resposta');
+        atualizar();
+      },
+    });
+    google.accounts.id.renderButton(botao, { theme: 'outline', locale: 'pt-BR' });
+  };
+  document.head.append(googleScript);
+  window.addEventListener('pageshow', atualizar);
+  document.addEventListener('visibilitychange', atualizar);
+  window.setInterval(atualizar, 60000);
+})();
+</script>
 </body>
 </html>
