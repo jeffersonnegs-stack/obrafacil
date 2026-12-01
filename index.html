@@ -393,6 +393,7 @@
   const copiar = document.getElementById('copiar-avisos-piloto');
   const estado = document.getElementById('estado-avisos-piloto');
   let codigoAparelho = '';
+  let ouvindoAvisos = false;
 
   const registro = 'serviceWorker' in navigator
     ? navigator.serviceWorker.register('./sw.js').catch(() => null)
@@ -420,7 +421,16 @@
   "messagingSenderId": "518956918554",
   "appId": "1:518956918554:web:b6baa7d7187f88380b6ea3"
 }, 'avisos-piloto');
-      codigoAparelho = await app.messaging().getToken({
+      const mensagens = app.messaging();
+      if (!ouvindoAvisos) {
+        mensagens.onMessage(payload => {
+          if (payload.data?.tipo !== 'resposta-orcamento' &&
+              payload.notification?.body !== 'Há uma nova resposta em Meus pedidos.') return;
+          estado.textContent = 'Chegou uma resposta de orçamento.';
+        });
+        ouvindoAvisos = true;
+      }
+      codigoAparelho = await mensagens.getToken({
         vapidKey: 'BCcGyIGzdtbzSTef-4AuJIWAdCHtWh9Z8bp3rOp9Ni0rPjcMMmFJykXXySvOkyvdbx0o--6L6ABTx-coK6xQU4k',
         serviceWorkerRegistration: ativo,
       });
