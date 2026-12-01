@@ -3,12 +3,12 @@ importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js
 importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js');
 
 firebase.initializeApp({
-  apiKey: "AIzaSyCOrQGAq7ACuX2eR6ZVqgbXUoLI_yHBzuY",
-  authDomain: "obrafacil-f642d.firebaseapp.com",
-  projectId: "obrafacil-f642d",
-  storageBucket: "obrafacil-f642d.firebasestorage.app",
-  messagingSenderId: "975589992691",
-  appId: "1:975589992691:web:57957f4e8c2be971316f86"
+  "apiKey": "AIzaSyC1C5YoqnFqu1tw5mYdV_X_9IUTg5juHFs",
+  "authDomain": "obrafacil-avisos-piloto.firebaseapp.com",
+  "projectId": "obrafacil-avisos-piloto",
+  "storageBucket": "obrafacil-avisos-piloto.firebasestorage.app",
+  "messagingSenderId": "518956918554",
+  "appId": "1:518956918554:web:b6baa7d7187f88380b6ea3"
 });
 
 const messaging = firebase.messaging();
