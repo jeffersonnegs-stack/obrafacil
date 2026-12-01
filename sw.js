@@ -14,11 +14,11 @@ firebase.initializeApp({
 const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
-  const { title, body } = payload.notification;
-  self.registration.showNotification(title, {
-    body,
+  // O Firebase já exibe mensagens que incluem o campo notification.
+  if (payload.notification || payload.data?.tipo !== 'resposta-orcamento') return;
+  return self.registration.showNotification('ObraFácil', {
+    body: 'Há uma nova resposta em Meus pedidos.',
     icon: '/obrafacil/assets/icons/icon-192.png',
-    badge: '/obrafacil/assets/icons/icon-192.png',
-    vibrate: [200, 100, 200],
+    tag: 'obrafacil-resposta-orcamento',
   });
 });
