@@ -16,7 +16,7 @@ button { background: #ff9a37; color: #0b1f33; border: 0; border-radius: 10px; pa
 <p>Instale esta versão pelo menu do Chrome e abra <strong>ObraFácil Teste</strong> pelo ícone do celular.</p>
 <p>Envie o aviso de teste e vá para a tela inicial. Confira se aparece uma bolinha no ícone sem dispensar o aviso do Android.</p>
 <button type="button" id="enviar">Enviar aviso de teste</button>
-<p><button type="button" id="push">Ativar notificações do Firebase</button></p><p id="push-estado" role="status"></p>
+<p><button type="button" id="push">Ativar notificações do Firebase</button></p><p id="push-estado" role="status"></p><p><button type="button" id="copiar-push" hidden>Copiar código deste aparelho</button></p>
 <p id="estado" role="status"></p>
 </main>
 <script>
@@ -60,8 +60,21 @@ if ('serviceWorker' in navigator && 'Notification' in window) {
 <script>
 const ativarPush = document.getElementById('push');
 const estadoPush = document.getElementById('push-estado');
+const copiarPush = document.getElementById('copiar-push');
+let codigoAparelho = '';
+copiarPush.addEventListener('click', async () => {
+  if (!codigoAparelho) return;
+  try {
+    await navigator.clipboard.writeText(codigoAparelho);
+    estadoPush.textContent = 'Código copiado. Cole no campo de teste do Firebase.';
+  } catch {
+    estadoPush.textContent = 'O Chrome não conseguiu copiar. Abra a página diretamente no Chrome e tente de novo.';
+  }
+});
 ativarPush.addEventListener('click', async () => {
   ativarPush.disabled = true;
+  codigoAparelho = '';
+  copiarPush.hidden = true;
   try {
     if (!window.firebase || !('serviceWorker' in navigator) || !('Notification' in window)) {
       throw new Error('Navegador incompatível.');
@@ -85,6 +98,8 @@ ativarPush.addEventListener('click', async () => {
       serviceWorkerRegistration: registro,
     });
     if (!token) throw new Error('Inscrição indisponível.');
+    codigoAparelho = token;
+    copiarPush.hidden = false;
     estadoPush.textContent = 'Este aparelho foi inscrito no Firebase de teste.';
   } catch {
     estadoPush.textContent = 'Não foi possível inscrever o aparelho no Firebase.';
