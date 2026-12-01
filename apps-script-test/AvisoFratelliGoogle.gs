@@ -19,9 +19,17 @@ function consultarAvisoFratelliComGoogle_(credencial) {
       !(Number(identidade.exp) > Date.now() / 1000) ||
       String(identidade.email_verified) !== 'true' ||
       !/^[^@\s]+@gmail\.com$/.test(email) ||
-      email !== contaParticipanteFratelli_()) {
+      !papelParticipanteFratelli_(email)) {
     throw new Error('Conta Google não confirmada para o piloto.');
   }
 
-  return { temRespostaNova: contarRespostasNovasFratelli() > 0 };
+  const dados = PropertiesService.getScriptProperties().getProperties();
+  const temRespostaNova = Object.keys(dados).some(chave => {
+    if (!chave.startsWith('piloto-fratelli:')) return false;
+    const pedido = JSON.parse(dados[chave]);
+    return pedido.proprietario === email &&
+      pedido.status !== 'Orçamento aceito' &&
+      Boolean(respostaNovaFratelli_(pedido));
+  });
+  return { temRespostaNova };
 }
