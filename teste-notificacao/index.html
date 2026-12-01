@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b1f33">
+<link rel="manifest" href="manifest.webmanifest">
+<title>ObraFácil — Teste de avisos</title>
+<style>
+body { margin: 0; background: #0b1f33; color: white; font: 1rem system-ui; }
+main { padding: 24px; max-width: 32rem; margin: auto; }
+button { background: #ff9a37; color: #0b1f33; border: 0; border-radius: 10px; padding: 12px 16px; font: inherit; font-weight: 650; }
+</style>
+<main>
+<img src="../assets/icons/icon-192.png" width="72" height="72" alt="ObraFácil">
+<h1>Teste de aviso no ícone</h1>
+<p>Instale esta versão pelo menu do Chrome e abra <strong>ObraFácil Teste</strong> pelo ícone do celular.</p>
+<p>Envie o aviso de teste e vá para a tela inicial. Confira se aparece uma bolinha no ícone sem dispensar o aviso do Android.</p>
+<button type="button" id="enviar">Enviar aviso de teste</button>
+<p id="estado" role="status"></p>
+</main>
+<script>
+const botao = document.getElementById('enviar');
+const estado = document.getElementById('estado');
+
+if ('serviceWorker' in navigator && 'Notification' in window) {
+  const preparo = navigator.serviceWorker.register('./sw.js')
+    .then(() => navigator.serviceWorker.ready)
+    .catch(() => null);
+
+  botao.addEventListener('click', async () => {
+    botao.disabled = true;
+    try {
+      const permissao = await Notification.requestPermission();
+      if (permissao !== 'granted') {
+        estado.textContent = 'Permita notificações para enviar o aviso de teste.';
+        return;
+      }
+      const registro = await preparo;
+      if (!registro) throw new Error('Serviço indisponível.');
+      await registro.showNotification('ObraFácil Teste', {
+        body: 'Aviso de teste de resposta de orçamento.',
+        icon: new URL('../assets/icons/icon-192.png', location.href).href,
+        tag: 'obrafacil-teste-icone',
+      });
+      estado.textContent = 'Aviso enviado. Vá para a tela inicial e confira o ícone ObraFácil Teste.';
+    } catch {
+      estado.textContent = 'Não foi possível enviar o aviso neste navegador.';
+    } finally {
+      botao.disabled = false;
+    }
+  });
+} else {
+  botao.disabled = true;
+  estado.textContent = 'Abra a página no Chrome para testar notificações.';
+}
+</script>
+</html>
