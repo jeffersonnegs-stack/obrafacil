@@ -1,4 +1,12 @@
 // Service Worker — ObraFácil com Push Notifications
+self.addEventListener('notificationclick', event => {
+  if (event.notification.tag !== 'obrafacil-resposta-orcamento') return;
+  event.stopImmediatePropagation();
+  event.notification.close();
+  const destino = new URL('./', self.location.href).href;
+  event.waitUntil(clients.openWindow(destino));
+});
+
 importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js');
 
