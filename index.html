@@ -79,6 +79,12 @@
     <span class="sel-desc">Consultar orçamentos da Fratelli</span>
   </a>
   </div>
+  <section id="avisos-pedidos-piloto" hidden aria-label="Avisos de Meus Pedidos">
+    <div id="avisos-pedidos-google"></div>
+    <button type="button" id="avisos-pedidos-ativar" hidden>Ativar avisos de Meus Pedidos</button>
+    <button type="button" id="avisos-pedidos-copiar" hidden>Copiar código do aparelho</button>
+    <p id="avisos-pedidos-estado" role="status"></p>
+  </section>
   <div class="sel-rodape">ObraFácil • Itapetininga • SP</div>
 </div>
 
@@ -475,5 +481,6 @@
 })();
 </script>
 
+<script type="module" src="js/app-avisos-pedidos.mjs"></script>
 </body>
 </html>
