@@ -47,10 +47,13 @@ self.addEventListener('push', event => {
   if (!respostaFratelli) return;
 
   event.waitUntil((async () => {
+    const codigo = aviso?.data?.codigo;
+    const tag = typeof codigo === 'string' && /^OF-[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}$/.test(codigo)
+      ? PEDIDOS_TAG + ':' + codigo : PEDIDOS_TAG;
     await self.registration.showNotification('ObraFácil', {
       body: 'Há uma nova resposta em Meus Pedidos.',
       icon: new URL('assets/icons/icon-192.png', scope).href,
-      tag: PEDIDOS_TAG,
+      tag,
     });
 
     if (typeof self.navigator.setAppBadge === 'function') {
@@ -65,7 +68,7 @@ self.addEventListener('push', event => {
 });
 
 self.addEventListener('notificationclick', event => {
-  if (event.notification.tag !== PEDIDOS_TAG) return;
+  if (event.notification.tag !== PEDIDOS_TAG && !event.notification.tag.startsWith(PEDIDOS_TAG + ':')) return;
 
   event.waitUntil((async () => {
     const janelas = await self.clients.matchAll({ type: 'window' });
