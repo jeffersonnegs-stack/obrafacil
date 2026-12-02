@@ -13,15 +13,18 @@ button { background: #ff9a37; color: #0b1f33; border: 0; border-radius: 10px; pa
 <main>
 <img src="../assets/icons/icon-192.png" width="72" height="72" alt="ObraFácil">
 <h1>Teste de aviso no ícone</h1>
-<p>Instale esta versão pelo menu do Chrome e abra <strong>ObraFácil Teste</strong> pelo ícone do celular.</p>
-<p>Envie o aviso de teste e vá para a tela inicial. Confira se aparece uma bolinha no ícone sem dispensar o aviso do Android.</p>
+<p>No Android, instale pelo menu do Chrome. No iPhone (iOS 16.4 ou superior), abra no Safari e escolha Compartilhar → Adicionar à Tela de Início. Abra <strong>ObraFácil Teste</strong> pelo ícone instalado.</p>
+<p>Envie o aviso de teste e vá para a tela inicial. Confira se aparece uma bolinha no ícone sem dispensar a notificação.</p>
 <button type="button" id="enviar">Enviar aviso de teste</button>
+<button type="button" id="limpar">Limpar aviso de teste</button>
 <p><button type="button" id="push">Ativar notificações do Firebase</button></p><p id="push-estado" role="status"></p><p><button type="button" id="copiar-push" hidden>Copiar código deste aparelho</button></p>
 <p id="estado" role="status"></p>
 </main>
 <script>
 const botao = document.getElementById('enviar');
 const estado = document.getElementById('estado');
+const limpar = document.getElementById('limpar');
+const tags = ['obrafacil-teste-icone', 'obrafacil-resposta-orcamento'];
 
 if ('serviceWorker' in navigator && 'Notification' in window) {
   const preparo = navigator.serviceWorker.register('./sw.js')
@@ -43,6 +46,7 @@ if ('serviceWorker' in navigator && 'Notification' in window) {
         icon: new URL('../assets/icons/icon-192.png', location.href).href,
         tag: 'obrafacil-teste-icone',
       });
+      if (typeof navigator.setAppBadge === 'function') await navigator.setAppBadge(1).catch(() => {});
       estado.textContent = 'Aviso enviado. Vá para a tela inicial e confira o ícone ObraFácil Teste.';
     } catch {
       estado.textContent = 'Não foi possível enviar o aviso neste navegador.';
@@ -50,9 +54,22 @@ if ('serviceWorker' in navigator && 'Notification' in window) {
       botao.disabled = false;
     }
   });
+  limpar.addEventListener('click', async () => {
+    try {
+      const registro = await preparo;
+      if (!registro) throw new Error('Serviço indisponível.');
+      const avisos = await registro.getNotifications();
+      avisos.filter(aviso => tags.includes(aviso.tag)).forEach(aviso => aviso.close());
+      if (typeof navigator.clearAppBadge === 'function') await navigator.clearAppBadge();
+      estado.textContent = 'Aviso de teste limpo.';
+    } catch {
+      estado.textContent = 'Não foi possível limpar o aviso de teste.';
+    }
+  });
 } else {
+  limpar.disabled = true;
   botao.disabled = true;
-  estado.textContent = 'Abra a página no Chrome para testar notificações.';
+  estado.textContent = 'Abra a versão instalada para testar notificações.';
 }
 </script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
@@ -68,7 +85,7 @@ copiarPush.addEventListener('click', async () => {
     await navigator.clipboard.writeText(codigoAparelho);
     estadoPush.textContent = 'Código copiado. Cole no campo de teste do Firebase.';
   } catch {
-    estadoPush.textContent = 'O Chrome não conseguiu copiar. Abra a página diretamente no Chrome e tente de novo.';
+    estadoPush.textContent = 'Não foi possível copiar. Abra o teste pelo ícone instalado e tente novamente.';
   }
 });
 ativarPush.addEventListener('click', async () => {
@@ -80,7 +97,7 @@ ativarPush.addEventListener('click', async () => {
       throw new Error('Navegador incompatível.');
     }
     if (await Notification.requestPermission() !== 'granted') {
-      estadoPush.textContent = 'Permita as notificações no Chrome e tente novamente.';
+      estadoPush.textContent = 'Permita as notificações para o ObraFácil Teste e tente novamente.';
       return;
     }
     const registro = await navigator.serviceWorker.register('./sw.js');
