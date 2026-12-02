@@ -75,6 +75,8 @@ self.addEventListener('notificationclick', event => {
         (url.pathname === scope.pathname || url.pathname === HOME_URL.pathname);
     });
     if (janela) return janela.focus();
-    return self.clients.openWindow(HOME_URL.href);
+    const destino = new URL(HOME_URL);
+    destino.searchParams.set('avisos-pedidos', 'piloto');
+    return self.clients.openWindow(destino.href);
   })());
 });
