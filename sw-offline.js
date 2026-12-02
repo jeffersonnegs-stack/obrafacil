@@ -41,7 +41,10 @@ self.addEventListener('push', event => {
     return;
   }
 
-  if ((aviso?.data?.tipo ?? aviso?.tipo) !== 'resposta-orcamento') return;
+  const respostaFratelli = (aviso?.data?.tipo ?? aviso?.tipo) === 'resposta-orcamento' ||
+    (aviso?.notification?.title === 'ObraFácil' &&
+      aviso.notification.body === 'Há uma nova resposta em Meus pedidos.');
+  if (!respostaFratelli) return;
 
   event.waitUntil((async () => {
     await self.registration.showNotification('ObraFácil', {
