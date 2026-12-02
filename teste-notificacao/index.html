@@ -58,8 +58,18 @@ if ('serviceWorker' in navigator && 'Notification' in window) {
     try {
       const registro = await preparo;
       if (!registro) throw new Error('Serviço indisponível.');
-      const avisos = await registro.getNotifications();
-      avisos.filter(aviso => tags.includes(aviso.tag)).forEach(aviso => aviso.close());
+      const registros = await navigator.serviceWorker.getRegistrations();
+      const escopoOficial = new URL('../', location.href).href;
+      const escopos = registros.filter(item => item.scope === registro.scope || item.scope === escopoOficial);
+      await Promise.all(escopos.map(async item => {
+        const avisos = await item.getNotifications();
+        for (const aviso of avisos) {
+          const avisoLocal = aviso.tag === 'obrafacil-teste-icone' ||
+            (aviso.title === 'ObraFácil Teste' && aviso.body === 'Aviso de teste de resposta de orçamento.');
+          const avisoPiloto = item.scope === registro.scope && tags.includes(aviso.tag);
+          if (avisoLocal || avisoPiloto) aviso.close();
+        }
+      }));
       if (typeof navigator.clearAppBadge === 'function') await navigator.clearAppBadge();
       estado.textContent = 'Aviso de teste limpo.';
     } catch {
