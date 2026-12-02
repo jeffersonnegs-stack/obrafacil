@@ -1,7 +1,12 @@
 import { iniciarAvisosPedidos } from './avisos-pedidos.mjs';
 
-// Ativação experimental, limitada à sessão do piloto no app instalado.
-if (new URLSearchParams(location.search).get('avisos-pedidos') === 'piloto') {
+const modoPiloto = 'obrafacil-avisos-pedidos-piloto';
+let pilotoHabilitado = new URLSearchParams(location.search).get('avisos-pedidos') === 'piloto';
+try {
+  pilotoHabilitado ||= localStorage.getItem(modoPiloto) === '1';
+} catch {}
+
+if (pilotoHabilitado) {
   const painel = document.getElementById('avisos-pedidos-piloto');
   const card = document.getElementById('atalho-pedidos-piloto');
   const estado = document.getElementById('avisos-pedidos-estado');
@@ -44,6 +49,7 @@ if (new URLSearchParams(location.search).get('avisos-pedidos') === 'piloto') {
               estado.textContent = 'Entre com a conta Google participante do piloto.';
               return undefined;
             }
+            try { localStorage.setItem(modoPiloto, '1'); } catch {}
             ativar.hidden = false;
             if (!codigo) estado.textContent = 'Conta do piloto conectada.';
             return dados.total;
