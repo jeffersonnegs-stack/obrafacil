@@ -25,9 +25,10 @@ export function iniciarAvisosPedidos({ card, consultarNaoLidas }) {
       }
 
       const registro = await navigator.serviceWorker?.getRegistration(card.ownerDocument.URL);
-      const avisos = await registro?.getNotifications({ tag: TAG_AVISO_PEDIDOS });
+      const avisos = await registro?.getNotifications();
       if (consulta !== atualizacao) return;
-      avisos?.forEach(aviso => aviso.close());
+      avisos?.filter(({ tag }) => tag === TAG_AVISO_PEDIDOS || tag.startsWith(TAG_AVISO_PEDIDOS + ':'))
+        .forEach(aviso => aviso.close());
       await navigator.clearAppBadge?.();
     } catch {
       // Mantém o último estado confirmado em caso de falha na consulta.
