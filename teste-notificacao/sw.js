@@ -13,14 +13,23 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging();
 
-messaging.onBackgroundMessage((payload) => {
-  // O Firebase já exibe mensagens que incluem o campo notification.
-  if (payload.notification || payload.data?.tipo !== 'resposta-orcamento') return;
-  return self.registration.showNotification('ObraFácil', {
-    body: 'Há uma nova resposta em Meus pedidos.',
-    icon: '/obrafacil/assets/icons/icon-192.png',
-    tag: 'obrafacil-resposta-orcamento',
-  });
+messaging.onBackgroundMessage(async (payload) => {
+  const ehResposta = payload.data?.tipo === 'resposta-orcamento' ||
+    payload.notification?.body === 'Há uma nova resposta em Meus pedidos.';
+  if (!ehResposta) return;
+
+  // Mensagens com notification já são exibidas pelo Firebase.
+  if (!payload.notification) {
+    await self.registration.showNotification('ObraFácil', {
+      body: 'Há uma nova resposta em Meus pedidos.',
+      icon: new URL('../assets/icons/icon-192.png', self.registration.scope).href,
+      tag: 'obrafacil-resposta-orcamento',
+    });
+  }
+
+  if (typeof self.navigator.setAppBadge === 'function') {
+    await self.navigator.setAppBadge(1).catch(() => {});
+  }
 });
 
 self.addEventListener('notificationclick', event => {
