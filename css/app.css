@@ -463,3 +463,13 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   .abertura-frase { animation: none; }
 }
+
+#atalho-pedidos-piloto.tem-resposta {
+  background: #ff9a37;
+  border-color: #ff9a37;
+}
+
+#atalho-pedidos-piloto.tem-resposta .sel-titulo,
+#atalho-pedidos-piloto.tem-resposta .sel-desc {
+  color: #0b1f33;
+}

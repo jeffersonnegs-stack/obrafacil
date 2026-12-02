@@ -29,3 +29,54 @@ self.addEventListener('fetch', event => {
     return (await caches.match(OFFLINE_URL, { cacheName: OFFLINE_CACHE })) || Response.error();
   }));
 });
+
+const PEDIDOS_TAG = 'obrafacil-resposta-orcamento';
+const HOME_URL = new URL('index.html', scope);
+
+self.addEventListener('push', event => {
+  let aviso;
+  try {
+    aviso = event.data?.json();
+  } catch {
+    return;
+  }
+
+  const respostaFratelli = (aviso?.data?.tipo ?? aviso?.tipo) === 'resposta-orcamento' ||
+    (aviso?.notification?.title === 'ObraFácil' &&
+      aviso.notification.body === 'Há uma nova resposta em Meus pedidos.');
+  if (!respostaFratelli) return;
+
+  event.waitUntil((async () => {
+    await self.registration.showNotification('ObraFácil', {
+      body: 'Há uma nova resposta em Meus Pedidos.',
+      icon: new URL('assets/icons/icon-192.png', scope).href,
+      tag: PEDIDOS_TAG,
+    });
+
+    if (typeof self.navigator.setAppBadge === 'function') {
+      await self.navigator.setAppBadge().catch(() => {});
+    }
+
+    const janelas = await self.clients.matchAll({ type: 'window' });
+    for (const janela of janelas) {
+      janela.postMessage({ tipo: 'atualizar-avisos-de-pedidos' });
+    }
+  })());
+});
+
+self.addEventListener('notificationclick', event => {
+  if (event.notification.tag !== PEDIDOS_TAG) return;
+
+  event.waitUntil((async () => {
+    const janelas = await self.clients.matchAll({ type: 'window' });
+    const janela = janelas.find(item => {
+      const url = new URL(item.url);
+      return url.origin === scope.origin &&
+        (url.pathname === scope.pathname || url.pathname === HOME_URL.pathname);
+    });
+    if (janela) return janela.focus();
+    const destino = new URL(HOME_URL);
+    destino.searchParams.set('avisos-pedidos', 'piloto');
+    return self.clients.openWindow(destino.href);
+  })());
+});
