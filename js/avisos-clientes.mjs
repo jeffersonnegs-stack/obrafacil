@@ -60,7 +60,7 @@ export function criarAvisosClientes({ endpoint, obterCodigoAparelho, card }) {
     if (typeof codigo !== 'string' || !codigo) throw new Error('Não foi possível registrar o aparelho.');
     await requisitar(ativa, 'vincularAparelho', { tokenAparelho: codigo });
     ativa.codigo = codigo;
-    return true;
+    return codigo;
   }
 
   function ativar() {
@@ -100,5 +100,16 @@ export function criarAvisosClientes({ endpoint, obterCodigoAparelho, card }) {
     card.removeAttribute('aria-label');
   }
 
-  return { conectar, ativar, desativar, sair };
+  function listar() {
+    if (!sessao) throw new Error('Entre na sua conta para consultar pedidos.');
+    return requisitar(sessao, 'listarPedidos');
+  }
+
+  async function marcarComoLida(codigo, versao) {
+    if (!sessao) throw new Error('Entre na sua conta para ler a resposta.');
+    await requisitar(sessao, 'marcarRespostaLida', { codigo, versao });
+    window.dispatchEvent(new Event('atualizar-meus-pedidos'));
+  }
+
+  return { conectar, ativar, desativar, sair, listar, marcarComoLida };
 }
