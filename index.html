@@ -481,6 +481,16 @@
 })();
 </script>
 
+<dialog id="pedidos-clientes" aria-labelledby="pedidos-clientes-titulo">
+  <h2 id="pedidos-clientes-titulo">Meus Pedidos</h2>
+  <div data-pedidos-login></div>
+  <button type="button" data-pedidos-ativar hidden>Ativar avisos</button>
+  <button type="button" data-pedidos-sair hidden>Sair da conta</button>
+  <p role="status"></p>
+  <div data-pedidos-lista></div>
+  <form method="dialog"><button type="submit">Fechar</button></form>
+</dialog>
 <script type="module" src="js/app-avisos-pedidos.mjs"></script>
+<script type="module" src="js/meus-pedidos-clientes.mjs"></script>
 </body>
 </html>
