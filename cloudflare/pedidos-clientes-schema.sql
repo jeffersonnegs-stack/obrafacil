@@ -19,3 +19,13 @@ CREATE TABLE IF NOT EXISTS aparelhos_pedidos (
 );
 CREATE INDEX IF NOT EXISTS idx_aparelhos_pedidos_conta
   ON aparelhos_pedidos (conta_google);
+
+CREATE TABLE IF NOT EXISTS fila_avisos_pedidos (
+  codigo TEXT NOT NULL REFERENCES pedidos_clientes(codigo),
+  versao TEXT NOT NULL,
+  criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  processado_em TEXT,
+  PRIMARY KEY (codigo, versao)
+);
+CREATE INDEX IF NOT EXISTS idx_fila_avisos_pedidos_pendentes
+  ON fila_avisos_pedidos (criado_em) WHERE processado_em IS NULL;
