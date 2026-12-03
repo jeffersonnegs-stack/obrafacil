@@ -1,7 +1,13 @@
 import { criarPedidoCliente, registrarRespostaFornecedor } from './pedidos-fornecedores-registro.mjs';
 
+import { processarFilaAvisos } from './pedidos-avisos-firebase.mjs';
+
 // Serviço interno. Expor apenas por Service Binding do Cloudflare.
 export default {
+  async scheduled(_event, env) {
+    await processarFilaAvisos(env);
+  },
+
   async fetch(request, env) {
     const resultado = (dados, status = 200) => Response.json(dados, {
       status, headers: { 'Cache-Control': 'no-store' },
