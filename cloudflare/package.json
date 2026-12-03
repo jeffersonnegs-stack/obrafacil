@@ -1,0 +1,7 @@
+{
+  "name": "obrafacil-pedidos-clientes",
+  "private": true,
+  "dependencies": {
+    "jose": "6.2.19"
+  }
+}
