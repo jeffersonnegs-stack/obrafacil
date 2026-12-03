@@ -1,6 +1,18 @@
+CREATE TABLE IF NOT EXISTS fornecedores_pedidos (
+  id TEXT PRIMARY KEY,
+  nome TEXT NOT NULL,
+  tipo TEXT NOT NULL CHECK (tipo IN ('loja', 'fabrica'))
+);
+CREATE TABLE IF NOT EXISTS contas_fornecedores_pedidos (
+  fornecedor_id TEXT NOT NULL REFERENCES fornecedores_pedidos(id),
+  conta_google TEXT NOT NULL,
+  PRIMARY KEY (fornecedor_id, conta_google)
+);
+
 CREATE TABLE IF NOT EXISTS pedidos_clientes (
   codigo TEXT PRIMARY KEY,
   conta_google TEXT NOT NULL,
+  fornecedor_id TEXT NOT NULL REFERENCES fornecedores_pedidos(id),
   materiais TEXT NOT NULL,
   resposta TEXT,
   versao_resposta TEXT,
