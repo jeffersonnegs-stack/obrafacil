@@ -1,13 +1,39 @@
+import { criarPedidoCliente, registrarRespostaFratelli } from './pedidos-fratelli-registro.mjs';
+
 // Serviço interno. Expor apenas por Service Binding do Cloudflare.
 export default {
   async fetch(request, env) {
     const resultado = (dados, status = 200) => Response.json(dados, {
       status, headers: { 'Cache-Control': 'no-store' },
     });
-    if (request.method !== 'POST' || new URL(request.url).pathname !== '/pedidos') {
+    const caminho = new URL(request.url).pathname;
+    if (request.method !== 'POST' || !['/pedidos', '/fratelli'].includes(caminho)) {
       return resultado({ sucesso: false }, 404);
     }
-    const { conta, acao, codigo, versao, tokenAparelho } = await request.json();
+    let dados;
+    try {
+      dados = await request.json();
+    } catch {
+      return resultado({ sucesso: false }, 400);
+    }
+    if (!dados || typeof dados !== 'object') return resultado({ sucesso: false }, 400);
+    if (caminho === '/fratelli') {
+      try {
+        if (dados.acao === 'criarPedido') {
+          const gravado = await criarPedidoCliente(env.PEDIDOS_DB, dados);
+          return gravado ? resultado({ sucesso: true }) : resultado({ sucesso: false }, 409);
+        }
+        if (dados.acao === 'registrarResposta') {
+          const estado = await registrarRespostaFratelli(env.PEDIDOS_DB, dados);
+          return estado === 'conflito' ? resultado({ sucesso: false }, 409) : resultado({ sucesso: true, estado });
+        }
+        return resultado({ sucesso: false }, 400);
+      } catch (error) {
+        if (error instanceof TypeError) return resultado({ sucesso: false }, 400);
+        throw error;
+      }
+    }
+    const { conta, acao, codigo, versao, tokenAparelho } = dados;
     if (typeof conta !== 'string' || !conta) return resultado({ sucesso: false }, 400);
 
     switch (acao) {
