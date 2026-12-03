@@ -1,4 +1,4 @@
-import { criarPedidoCliente, registrarRespostaFratelli } from './pedidos-fratelli-registro.mjs';
+import { criarPedidoCliente, registrarRespostaFornecedor } from './pedidos-fornecedores-registro.mjs';
 
 // Serviço interno. Expor apenas por Service Binding do Cloudflare.
 export default {
@@ -7,7 +7,7 @@ export default {
       status, headers: { 'Cache-Control': 'no-store' },
     });
     const caminho = new URL(request.url).pathname;
-    if (request.method !== 'POST' || !['/pedidos', '/fratelli'].includes(caminho)) {
+    if (request.method !== 'POST' || !['/pedidos', '/fornecedores'].includes(caminho)) {
       return resultado({ sucesso: false }, 404);
     }
     let dados;
@@ -17,14 +17,14 @@ export default {
       return resultado({ sucesso: false }, 400);
     }
     if (!dados || typeof dados !== 'object') return resultado({ sucesso: false }, 400);
-    if (caminho === '/fratelli') {
+    if (caminho === '/fornecedores') {
       try {
         if (dados.acao === 'criarPedido') {
           const gravado = await criarPedidoCliente(env.PEDIDOS_DB, dados);
           return gravado ? resultado({ sucesso: true }) : resultado({ sucesso: false }, 409);
         }
         if (dados.acao === 'registrarResposta') {
-          const estado = await registrarRespostaFratelli(env.PEDIDOS_DB, dados);
+          const estado = await registrarRespostaFornecedor(env.PEDIDOS_DB, dados);
           return estado === 'conflito' ? resultado({ sucesso: false }, 409) : resultado({ sucesso: true, estado });
         }
         return resultado({ sucesso: false }, 400);
@@ -40,9 +40,11 @@ export default {
       case 'listarPedidos': {
         const { results: pedidos } = await env.PEDIDOS_DB.prepare(
           `SELECT codigo, materiais, resposta, versao_resposta AS versao,
+            fornecedor.nome AS fornecedor,
             CASE WHEN versao_resposta IS NOT NULL AND versao_lida IS NOT versao_resposta
             THEN 1 ELSE 0 END AS naoLida
-            FROM pedidos_clientes WHERE conta_google = ? ORDER BY atualizado_em DESC`,
+            FROM pedidos_clientes JOIN fornecedores_pedidos fornecedor ON fornecedor.id = fornecedor_id
+            WHERE conta_google = ? ORDER BY atualizado_em DESC`,
         ).bind(conta).all();
         return resultado({ sucesso: true, pedidos, total: pedidos.filter(p => p.naoLida).length });
       }
