@@ -44,6 +44,7 @@ export function iniciarAvisosPedidos({ card, consultarNaoLidas }) {
   }
 
   window.addEventListener('pageshow', aoVoltar);
+  window.addEventListener('atualizar-meus-pedidos', aoVoltar);
   window.addEventListener('focus', aoVoltar);
   document.addEventListener('visibilitychange', aoVoltar);
   navigator.serviceWorker?.addEventListener('message', aoReceberAviso);
@@ -52,6 +53,7 @@ export function iniciarAvisosPedidos({ card, consultarNaoLidas }) {
   return () => {
     atualizacao++;
     window.removeEventListener('pageshow', aoVoltar);
+    window.removeEventListener('atualizar-meus-pedidos', aoVoltar);
     window.removeEventListener('focus', aoVoltar);
     document.removeEventListener('visibilitychange', aoVoltar);
     navigator.serviceWorker?.removeEventListener('message', aoReceberAviso);
