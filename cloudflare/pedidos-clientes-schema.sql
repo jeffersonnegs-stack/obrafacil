@@ -37,7 +37,9 @@ CREATE TABLE IF NOT EXISTS fila_avisos_pedidos (
   versao TEXT NOT NULL,
   criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   processado_em TEXT,
+  tentar_apos TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  reserva TEXT,
   PRIMARY KEY (codigo, versao)
 );
 CREATE INDEX IF NOT EXISTS idx_fila_avisos_pedidos_pendentes
-  ON fila_avisos_pedidos (criado_em) WHERE processado_em IS NULL;
+  ON fila_avisos_pedidos (tentar_apos, criado_em) WHERE processado_em IS NULL;
