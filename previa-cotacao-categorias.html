@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cotações | ObraFácil</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #f3f5f3; color: #152522; font: 16px/1.5 system-ui, sans-serif }
+header { background: #163b33; color: white; padding: 22px max(20px, calc((100% - 920px)/2)); white-space: nowrap }
+main { max-width: 960px; margin: auto; padding: 20px }
+section, details { background: white; border: 1px solid #d7dfda; border-radius: 14px; padding: 22px; margin-bottom: 16px }
+h1,h2,h3,p { margin: 0 0 12px }
+h1 { font-size: 2rem }
+form, label { display: grid; gap: 8px }
+form { gap: 14px }
+.grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); gap: 14px }
+select,input,textarea,button { font: inherit; border-radius: 8px; padding: 10px; border: 1px solid #83968e; width: 100% }
+button { background: #205d4d; color: white; border: 0; cursor: pointer }
+button:disabled { opacity: .55; cursor: default }
+button:focus-visible,summary:focus-visible { outline: 3px solid #b66114; outline-offset: 3px }
+article { border: 1px solid #d7dfda; border-radius: 10px; padding: 14px; margin-top: 10px }
+.novo { background: #fff0dd; border-color: #c46d22 }
+summary { cursor: pointer; font-weight: 700 }
+details > form { margin-top: 14px }
+[hidden] { display: none !important }
+[role=status]:empty { display: none }
+.hint { color: #475c53 }
+</style>
+</head>
+<body>
+<header><strong>ObraFácil</strong> · Prévia de cotações</header>
+<main>
+<section>
+<h1>Solicitar cotação</h1>
+<p class="hint">Os pedidos e as respostas desta prévia ficam neste navegador. Use dados fictícios.</p>
+<form id="cotacao">
+<div class="grid">
+<label>Categoria<select id="categoria" name="categoria" required></select></label>
+<label>Cidade de entrega<input name="cidade" value="Itapetininga" maxlength="80" required></label>
+</div>
+<label>Materiais e quantidades<textarea name="materiais" rows="3" maxlength="1000" required placeholder="Ex.: laje treliçada para 30 m²"></textarea></label>
+<label>Enviar para<select name="modo"><option value="automatico">Fornecedores que atendem a região</option><option value="escolher">Escolher uma loja ou fábrica</option></select></label>
+<label id="escolha" hidden>Loja ou fábrica<select name="fornecedor" disabled></select></label>
+<p id="destinatarios" class="hint" aria-live="polite"></p>
+<button>Solicitar cotação</button>
+</form>
+</section>
+<section id="painel-pedidos">
+<h2>Meus Pedidos <span id="contador"></span></h2>
+<div id="pedidos"></div>
+</section>
+<details>
+<summary>Simular resposta de fornecedor</summary>
+<form id="resposta">
+<label>Pedido e fornecedor<select name="destino" required></select></label>
+<div class="grid">
+<label>Preço dos materiais (R$)<input name="preco" type="number" min="0.01" step="0.01" required></label>
+<label>Frete (R$)<input name="frete" type="number" min="0" step="0.01" required></label>
+<label>Prazo em dias<input name="prazo" type="number" min="0" step="1" required></label>
+</div>
+<button>Registrar resposta de teste</button>
+</form>
+</details>
+<details>
+<summary>Cadastro de categorias e fornecedores</summary>
+<form id="nova-categoria">
+<label>Nome da categoria<input name="nome" maxlength="80" required></label>
+<button>Cadastrar categoria</button>
+</form>
+<form id="novo-fornecedor">
+<div class="grid">
+<label>Nome do fornecedor<input name="nome" maxlength="80" required></label>
+<label>Tipo<select name="tipo"><option>Loja</option><option>Fábrica</option></select></label>
+<label>Cidades atendidas (separe por vírgula)<input name="cidades" maxlength="300" required></label>
+</div>
+<label>Categorias atendidas<select name="categorias" multiple required size="3"></select></label>
+<button>Cadastrar fornecedor</button>
+</form>
+</details>
+<p id="status" role="status"></p>
+</main>
+<script>
+const chave = 'obrafacil-previa-cotacoes-v1';
+const inicial = {
+  categorias: [{ id: 'lajes', nome: 'Lajes' }],
+  fornecedores: [
+    { id: 'fabrica', nome: 'Fábrica Horizonte', tipo: 'Fábrica', cidades: ['Itapetininga'], categorias: ['lajes'] },
+    { id: 'loja', nome: 'Loja Modelo', tipo: 'Loja', cidades: ['Itapetininga'], categorias: ['lajes'] },
+  ],
+  pedidos: [],
+};
+let dados = inicial;
+try {
+  dados = JSON.parse(localStorage.getItem(chave)) ?? inicial;
+} catch {}
+const cotacao = document.querySelector('#cotacao');
+const resposta = document.querySelector('#resposta');
+const cadastroCategoria = document.querySelector('#nova-categoria');
+const cadastroFornecedor = document.querySelector('#novo-fornecedor');
+const status = document.querySelector('#status');
+const painel = document.querySelector('#painel-pedidos');
+const listaPedidos = document.querySelector('#pedidos');
+const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const normalizar = texto => texto.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+function salvar(novosDados, mensagem) {
+  try {
+    localStorage.setItem(chave, JSON.stringify(novosDados));
+    dados = novosDados;
+    status.textContent = mensagem;
+    return true;
+  } catch {
+    status.textContent = 'Não foi possível salvar neste navegador.';
+    return false;
+  }
+}
+
+function elegiveis() {
+  const { categoria, cidade } = cotacao.elements;
+  return dados.fornecedores.filter(item =>
+    item.categorias.includes(categoria.value) &&
+    item.cidades.some(regiao => normalizar(regiao) === normalizar(cidade.value)),
+  );
+}
+
+function atualizarDestino() {
+  const candidatos = elegiveis();
+  const { modo, fornecedor } = cotacao.elements;
+  const manual = modo.value === 'escolher';
+  const anterior = fornecedor.value;
+  fornecedor.replaceChildren(new Option('Selecione', ''), ...candidatos.map(item =>
+    new Option(item.nome + ' · ' + item.tipo, item.id),
+  ));
+  if (candidatos.some(item => item.id === anterior)) fornecedor.value = anterior;
+  document.querySelector('#escolha').hidden = !manual;
+  fornecedor.disabled = !manual;
+  fornecedor.required = manual;
+  cotacao.querySelector('button').disabled = candidatos.length === 0;
+  document.querySelector('#destinatarios').textContent = candidatos.length
+    ? candidatos.length + (candidatos.length === 1 ? ' fornecedor disponível.' : ' fornecedores disponíveis.')
+    : 'Nenhum fornecedor atende esta categoria e cidade.';
+}
+
+function atualizarCatalogo() {
+  const selecionada = cotacao.elements.categoria.value;
+  const opcoes = () => dados.categorias.map(item => new Option(item.nome, item.id));
+  cotacao.elements.categoria.replaceChildren(...opcoes());
+  if (selecionada) cotacao.elements.categoria.value = selecionada;
+  cadastroFornecedor.elements.categorias.replaceChildren(...opcoes());
+  atualizarDestino();
+}
+
+function texto(tag, conteudo) {
+  const elemento = document.createElement(tag);
+  elemento.textContent = conteudo;
+  return elemento;
+}
+
+function atualizarPedidos() {
+  const novas = dados.pedidos.flatMap(pedido => pedido.destinos).filter(item => item.resposta && !item.lida).length;
+  document.querySelector('#contador').textContent = novas ? '· ' + novas + (novas === 1 ? ' nova resposta' : ' novas respostas') : '';
+  painel.classList.toggle('novo', novas > 0);
+  listaPedidos.replaceChildren();
+  resposta.elements.destino.replaceChildren(new Option('Selecione', ''));
+  for (const pedido of dados.pedidos) {
+    const bloco = document.createElement('article');
+    bloco.append(texto('h3', pedido.codigo + ' · ' + pedido.categoria), texto('p', pedido.materiais + ' · ' + pedido.cidade));
+    for (const destino of pedido.destinos) {
+      const item = document.createElement('article');
+      item.classList.toggle('novo', Boolean(destino.resposta && !destino.lida));
+      item.append(texto('h3', destino.nome));
+      if (destino.resposta) {
+        const { preco, frete, prazo } = destino.resposta;
+        item.append(texto('p', 'Total ' + moeda.format(preco + frete) + ' · materiais ' + moeda.format(preco) +
+          ' · frete ' + moeda.format(frete) + ' · prazo ' + prazo + (prazo === 1 ? ' dia' : ' dias')));
+        if (!destino.lida) {
+          const ler = texto('button', 'Marcar resposta como lida');
+          ler.addEventListener('click', () => atualizarResposta(pedido.codigo, destino.id, { lida: true }, 'Resposta lida.'));
+          item.append(ler);
+        }
+      } else {
+        item.append(texto('p', 'Aguardando resposta'));
+      }
+      bloco.append(item);
+      resposta.elements.destino.add(new Option(pedido.codigo + ' · ' + destino.nome, pedido.codigo + '/' + destino.id));
+    }
+    listaPedidos.append(bloco);
+  }
+  if (!dados.pedidos.length) listaPedidos.append(texto('p', 'Nenhuma cotação registrada.'));
+  resposta.querySelector('button').disabled = !dados.pedidos.length;
+}
+
+function atualizarResposta(codigo, fornecedor, alteracoes, mensagem) {
+  const pedidos = dados.pedidos.map(pedido => pedido.codigo === codigo ? {
+    ...pedido, destinos: pedido.destinos.map(destino => destino.id === fornecedor ? { ...destino, ...alteracoes } : destino),
+  } : pedido);
+  if (salvar({ ...dados, pedidos }, mensagem)) atualizarPedidos();
+}
+
+cotacao.addEventListener('input', atualizarDestino);
+cotacao.elements.fornecedor.addEventListener('change', atualizarDestino);
+cotacao.addEventListener('submit', evento => {
+  evento.preventDefault();
+  const campos = new FormData(cotacao);
+  const materiais = campos.get('materiais').trim();
+  const cidade = campos.get('cidade').trim();
+  const destinos = elegiveis().filter(item => campos.get('modo') === 'automatico' || item.id === campos.get('fornecedor'));
+  if (!materiais || !destinos.length) {
+    status.textContent = 'Informe os materiais e selecione um destino disponível.';
+    return;
+  }
+  const codigo = 'OF-' + crypto.randomUUID().slice(0, 8).toUpperCase();
+  const categoria = dados.categorias.find(item => item.id === campos.get('categoria')).nome;
+  const pedido = { codigo, categoria, cidade, materiais, destinos: destinos.map(({ id, nome }) => ({ id, nome })) };
+  if (salvar({ ...dados, pedidos: [pedido, ...dados.pedidos] }, 'Cotação ' + codigo + ' registrada na prévia.')) {
+    cotacao.elements.materiais.value = '';
+    atualizarPedidos();
+    painel.scrollIntoView({ block: 'nearest' });
+  }
+});
+
+resposta.addEventListener('submit', evento => {
+  evento.preventDefault();
+  const campos = new FormData(resposta);
+  const [codigo, fornecedor] = campos.get('destino').split('/');
+  const valores = Object.fromEntries(['preco', 'frete', 'prazo'].map(campo => [campo, Number(campos.get(campo))]));
+  atualizarResposta(codigo, fornecedor, { resposta: valores, lida: false }, 'Resposta registrada em Meus Pedidos.');
+});
+
+cadastroCategoria.addEventListener('submit', evento => {
+  evento.preventDefault();
+  const nome = new FormData(cadastroCategoria).get('nome').trim();
+  if (!nome || dados.categorias.some(item => normalizar(item.nome) === normalizar(nome))) {
+    status.textContent = 'Informe um nome de categoria que ainda não esteja cadastrado.';
+    return;
+  }
+  const categorias = [...dados.categorias, { id: crypto.randomUUID(), nome }];
+  if (salvar({ ...dados, categorias }, 'Categoria adicionada ao menu.')) {
+    cadastroCategoria.reset();
+    atualizarCatalogo();
+  }
+});
+
+cadastroFornecedor.addEventListener('submit', evento => {
+  evento.preventDefault();
+  const campos = new FormData(cadastroFornecedor);
+  const nome = campos.get('nome').trim();
+  const cidades = campos.get('cidades').split(',').map(cidade => cidade.trim()).filter(Boolean);
+  const categorias = campos.getAll('categorias');
+  if (!nome || !cidades.length || !categorias.length) {
+    status.textContent = 'Informe o nome, as cidades e as categorias do fornecedor.';
+    return;
+  }
+  const fornecedor = { id: crypto.randomUUID(), nome, cidades, categorias, tipo: campos.get('tipo') };
+  if (salvar({ ...dados, fornecedores: [...dados.fornecedores, fornecedor] }, 'Fornecedor cadastrado.')) {
+    cadastroFornecedor.reset();
+    atualizarDestino();
+  }
+});
+
+atualizarCatalogo();
+atualizarPedidos();
+</script>
+</body>
+</html>
