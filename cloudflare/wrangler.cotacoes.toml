@@ -1,0 +1,22 @@
+name = "obrafacil-cotacoes-previa"
+main = "cotacoes-worker.mjs"
+compatibility_date = "2025-12-01"
+
+[assets]
+directory = "./cotacoes-preview-assets"
+
+[[d1_databases]]
+binding = "COTACOES_DB"
+database_name = "obrafacil-cotacoes-previa"
+database_id = "4d549147-5811-4006-97e9-1f6a3dec8873"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+COTACOES_ORIGIN = "https://obrafacil-cotacoes-previa.lopcos.workers.dev"
+GOOGLE_CLIENT_ID = "913143697622-3gqdc5t7k8d4ooctbvm7mdh938o5e2k7.apps.googleusercontent.com"
+FIREBASE_PROJECT_ID = "obrafacil-avisos-piloto"
+FIREBASE_WEB_CONFIG = '{  "apiKey": "AIzaSyC1C5YoqnFqu1tw5mYdV_X_9IUTg5juHFs",  "authDomain": "obrafacil-avisos-piloto.firebaseapp.com",  "projectId": "obrafacil-avisos-piloto",  "storageBucket": "obrafacil-avisos-piloto.firebasestorage.app",  "messagingSenderId": "518956918554",  "appId": "1:518956918554:web:b6baa7d7187f88380b6ea3"}'
+FIREBASE_VAPID_KEY = "BCcGyIGzdtbzSTef-4AuJIWAdCHtWh9Z8bp3rOp9Ni0rPjcMMmFJykXXySvOkyvdbx0o--6L6ABTx-coK6xQU4k"
+# FIREBASE_CLIENT_EMAIL e FIREBASE_PRIVATE_KEY são secrets do Worker.
