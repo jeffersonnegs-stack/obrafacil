@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Meus Pedidos · Teste</title>
+<style>
+  body { margin: 0; font: 16px system-ui, sans-serif; background: #f0f4f6; color: #0b1f33; }
+  main { max-width: 32rem; margin: 2rem auto; padding: 1.25rem; }
+  #status { min-height: 1.5rem; }
+  #pedidos { padding-left: 1.25rem; }
+</style>
+<main>
+  <h1>Meus Pedidos</h1>
+  <p>Teste a consulta com a conta Google do piloto.</p>
+  <div id="entrar"></div>
+  <p id="status" role="status">Carregando login…</p>
+  <ul id="pedidos"></ul>
+</main>
+<script type="module">
+  const status = document.querySelector('#status');
+  const lista = document.querySelector('#pedidos');
+  const endpoint = 'https://obrafacil-pedidos-teste.lopcos.workers.dev/pedidos';
+  let consulta = 0;
+
+  async function consultar({ credential }) {
+    if (!credential) return;
+    const atual = ++consulta;
+    lista.replaceChildren();
+    status.textContent = 'Consultando pedidos…';
+    try {
+      const resposta = await fetch(endpoint, {
+        method: 'POST',
+        credentials: 'omit',
+        cache: 'no-store',
+        redirect: 'error',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + credential },
+        body: JSON.stringify({ acao: 'listarPedidos' }),
+      });
+      if (atual !== consulta) return;
+      if (resposta.status === 401) {
+        status.textContent = 'O Worker recusou a credencial Google.';
+        return;
+      }
+      if (!resposta.ok) throw new Error();
+      const dados = await resposta.json();
+      if (atual !== consulta) return;
+      if (dados.sucesso !== true || !Array.isArray(dados.pedidos)) throw new Error();
+      status.textContent = dados.pedidos.length
+        ? 'Consulta concluída.'
+        : 'Login confirmado. Nenhum pedido nesta conta de teste.';
+      lista.replaceChildren(...dados.pedidos.map(pedido => {
+        const item = document.createElement('li');
+        item.textContent = pedido.fornecedor + ' · ' + pedido.codigo;
+        return item;
+      }));
+    } catch {
+      if (atual === consulta) status.textContent = 'Não foi possível consultar o Worker de teste.';
+    }
+  }
+
+  const script = document.createElement('script');
+  script.src = 'https://accounts.google.com/gsi/client';
+  script.async = true;
+  script.onload = () => {
+    google.accounts.id.initialize({
+      client_id: '913143697622-3gqdc5t7k8d4ooctbvm7mdh938o5e2k7.apps.googleusercontent.com',
+      callback: consultar,
+    });
+    google.accounts.id.renderButton(document.querySelector('#entrar'), { theme: 'outline', locale: 'pt-BR' });
+    status.textContent = '';
+  };
+  script.onerror = () => { status.textContent = 'Não foi possível carregar o login Google.'; };
+  document.head.append(script);
+</script>
+</html>
