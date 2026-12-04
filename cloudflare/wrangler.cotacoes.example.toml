@@ -1,0 +1,22 @@
+name = "obrafacil-cotacoes-previa"
+main = "cotacoes-worker.mjs"
+compatibility_date = "2025-12-01"
+
+[assets]
+directory = "./cotacoes-preview-assets"
+
+[[d1_databases]]
+binding = "COTACOES_DB"
+database_name = "obrafacil-cotacoes-previa"
+database_id = "PREENCHER_ID_DO_D1_DA_PREVIA"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+COTACOES_ORIGIN = "https://PREENCHER_URL_DA_PREVIA"
+GOOGLE_CLIENT_ID = "PREENCHER_CLIENT_ID_WEB"
+FIREBASE_PROJECT_ID = "PREENCHER_PROJETO_FIREBASE"
+FIREBASE_WEB_CONFIG = "{}"
+FIREBASE_VAPID_KEY = "PREENCHER_CHAVE_PUBLICA"
+# FIREBASE_CLIENT_EMAIL e FIREBASE_PRIVATE_KEY são secrets do Worker.

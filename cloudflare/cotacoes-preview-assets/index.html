@@ -28,6 +28,8 @@ details > form { margin-top: 14px }
 .hint { color: #475c53 }
 </style>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js" defer></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js" defer></script>
 <script type="module" src="./cotacoes.mjs"></script>
 </head>
 <body>
@@ -45,7 +47,7 @@ details > form { margin-top: 14px }
 <button>Solicitar cotação</button>
 </form></section>
 <section id="meus"><h2>Meus Pedidos <span id="contador"></span></h2>
-<button id="atualizar">Atualizar pedidos</button><div id="pedidos"></div></section>
+<button id="avisos" hidden>Ativar avisos neste aparelho</button><button id="atualizar">Atualizar pedidos</button><div id="pedidos"></div></section>
 <section id="fornecedor" hidden><h2>Painel do fornecedor</h2>
 <label>Minha loja ou fábrica<select id="lojas"></select></label><div id="recebidos"></div></section>
 </div>

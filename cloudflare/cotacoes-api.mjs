@@ -9,7 +9,8 @@ export function criarApiCotacoes(verificarIdentidade) {
     const json = (dados, status = 200) => Response.json(dados, {
       status, headers: { 'Cache-Control': 'no-store' },
     });
-    if (request.method === 'GET') return json({ googleClientId: env.GOOGLE_CLIENT_ID ?? null });
+    if (request.method === 'GET') return json({ googleClientId: env.GOOGLE_CLIENT_ID ?? null,
+      firebase: env.FIREBASE_WEB_CONFIG ?? null, vapidKey: env.FIREBASE_VAPID_KEY ?? null });
     if (request.method !== 'POST') return json({ erro: 'Método inválido.' }, 405);
     const token = request.headers.get('Authorization')?.match(/^Bearer (\S{1,4096})$/)?.[1];
     let conta;
@@ -40,6 +41,19 @@ export function criarApiCotacoes(verificarIdentidade) {
       const db = env.COTACOES_DB;
       const { acao, fornecedor, categoria, cidade, codigo, materiais } = dados;
       switch (acao) {
+        case 'ativarAvisos': {
+          if (typeof dados.token !== 'string' || !/^[\w:-]{20,4096}$/.test(dados.token)) throw new TypeError();
+          const aparelho = await db.prepare(`
+            INSERT INTO cotacao_aparelhos (token, conta) VALUES (?, ?)
+            ON CONFLICT (token) DO UPDATE SET atualizado_em = CURRENT_TIMESTAMP
+            WHERE cotacao_aparelhos.conta = excluded.conta RETURNING conta
+          `).bind(dados.token, conta).first();
+          return aparelho ? json({ sucesso: true }) : json({ erro: 'Este aparelho está vinculado a outra conta.' }, 409);
+        }
+        case 'desativarAvisos':
+          if (!texto(dados.token, 4096)) throw new TypeError();
+          await db.prepare('DELETE FROM cotacao_aparelhos WHERE token = ? AND conta = ?').bind(dados.token, conta).run();
+          return json({ sucesso: true });
         case 'categorias':
           return json(await cotacoes.listarCategorias(db));
         case 'fornecedores':

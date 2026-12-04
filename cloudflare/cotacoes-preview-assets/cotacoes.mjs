@@ -5,6 +5,9 @@ const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL
 let token;
 let sessao = 0;
 let consulta = 0;
+let configuracao;
+let codigoAparelho;
+let mensageria;
 
 async function api(acao, dados = {}) {
   const resposta = await fetch('/api/cotacoes', {
@@ -131,7 +134,30 @@ form.onsubmit = executar(async () => {
 categoria.onchange = cidade.onchange = executar(listarDestinos);
 $('atualizar').onclick = executar(listarMeusPedidos);
 $('lojas').onchange = executar(listarPedidosLoja);
-$('sair').onclick = () => {
+$('avisos').onclick = executar(async () => {
+  const permissao = await Notification.requestPermission();
+  if (permissao !== 'granted') throw new Error('Permita as notificações para ativar os avisos.');
+  const firebaseConfig = typeof configuracao.firebase === 'string' ? JSON.parse(configuracao.firebase) : configuracao.firebase;
+  const registro = await navigator.serviceWorker.register('./firebase-messaging-sw.js?firebase=' +
+    encodeURIComponent(JSON.stringify(firebaseConfig)));
+  await navigator.serviceWorker.ready;
+  if (!mensageria) {
+    mensageria = firebase.initializeApp(firebaseConfig).messaging();
+    mensageria.onMessage(() => { if (token) executar(listarMeusPedidos)(); });
+  }
+  const codigo = await mensageria.getToken({ serviceWorkerRegistration: registro, vapidKey: configuracao.vapidKey });
+  await api('ativarAvisos', { token: codigo });
+  codigoAparelho = codigo;
+  localStorage.setItem('obrafacil-cotacoes-aparelho', codigo);
+  $('estado').textContent = 'Avisos ativados neste aparelho.';
+});
+window.addEventListener('focus', () => { if (token) executar(listarMeusPedidos)(); });
+$('sair').onclick = executar(async () => {
+  if (codigoAparelho) {
+    await api('desativarAvisos', { token: codigoAparelho });
+    codigoAparelho = undefined;
+    localStorage.removeItem('obrafacil-cotacoes-aparelho');
+  }
   token = undefined;
   sessao++;
   consulta++;
@@ -142,10 +168,11 @@ $('sair').onclick = () => {
   $('recebidos').replaceChildren();
   form.reset();
   window.google?.accounts.id.disableAutoSelect();
-};
+});
 
 const entrar = executar(async ({ credential }) => {
   token = credential;
+  codigoAparelho = localStorage.getItem('obrafacil-cotacoes-aparelho');
   const ativa = ++sessao;
   const [categorias, lojas] = await Promise.all([api('categorias'), api('minhasLojas')]);
   if (ativa !== sessao) return;
@@ -154,12 +181,14 @@ const entrar = executar(async ({ credential }) => {
   $('login').hidden = true;
   $('area').hidden = $('sair').hidden = false;
   $('fornecedor').hidden = !lojas.length;
+  $('avisos').hidden = !(configuracao.firebase && configuracao.vapidKey && window.Notification && navigator.serviceWorker && window.firebase?.messaging?.isSupported());
   await Promise.all([listarDestinos(), listarMeusPedidos(), listarPedidosLoja()]);
 });
 
 async function iniciar() {
   const resposta = await fetch('/api/cotacoes');
-  const { googleClientId } = await resposta.json();
+  configuracao = await resposta.json();
+  const { googleClientId } = configuracao;
   if (!googleClientId || !window.google?.accounts?.id) {
     $('estado').textContent = 'O login Google precisa ser configurado na prévia.';
     return;

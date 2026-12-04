@@ -65,3 +65,19 @@ BEGIN
 END;
 
 INSERT OR IGNORE INTO cotacao_categorias (id, nome) VALUES ('lajes', 'Lajes');
+
+CREATE TABLE IF NOT EXISTS cotacao_aparelhos (
+  token TEXT PRIMARY KEY,
+  conta TEXT NOT NULL,
+  atualizado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_cotacao_aparelhos_conta ON cotacao_aparelhos (conta);
+
+CREATE TABLE IF NOT EXISTS cotacao_entregas (
+  codigo TEXT NOT NULL,
+  fornecedor TEXT NOT NULL,
+  versao INTEGER NOT NULL,
+  token TEXT NOT NULL,
+  PRIMARY KEY (codigo, fornecedor, versao, token),
+  FOREIGN KEY (codigo, fornecedor, versao) REFERENCES cotacao_fila_avisos(codigo, fornecedor, versao)
+);
