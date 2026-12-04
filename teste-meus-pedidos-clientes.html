@@ -15,28 +15,106 @@
   <p>Teste a consulta com a conta Google do piloto.</p>
   <div id="entrar"></div>
   <p id="status" role="status">Carregando login…</p>
+  <button id="ativar" hidden>Ativar avisos neste Android</button>
+  <button id="copiar" hidden>Copiar SQL do pedido fictício</button>
+  <textarea id="sql" hidden readonly rows="10" aria-label="SQL do pedido fictício"></textarea>
   <ul id="pedidos"></ul>
 </main>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js"></script>
 <script type="module">
   const status = document.querySelector('#status');
   const lista = document.querySelector('#pedidos');
   const endpoint = 'https://obrafacil-pedidos-teste.lopcos.workers.dev/pedidos';
   let consulta = 0;
+  let credencial;
+  let conta;
+  const ativar = document.querySelector('#ativar');
+  const copiar = document.querySelector('#copiar');
+  const campoSql = document.querySelector('#sql');
+  const config = {
+  "apiKey": "AIzaSyC1C5YoqnFqu1tw5mYdV_X_9IUTg5juHFs",
+  "authDomain": "obrafacil-avisos-piloto.firebaseapp.com",
+  "projectId": "obrafacil-avisos-piloto",
+  "storageBucket": "obrafacil-avisos-piloto.firebasestorage.app",
+  "messagingSenderId": "518956918554",
+  "appId": "1:518956918554:web:b6baa7d7187f88380b6ea3"
+};
+  const vapidKey = 'BCcGyIGzdtbzSTef-4AuJIWAdCHtWh9Z8bp3rOp9Ni0rPjcMMmFJykXXySvOkyvdbx0o--6L6ABTx-coK6xQU4k';
+
+  async function requisitar(tokenGoogle, dados) {
+    return fetch(endpoint, {
+      method: 'POST',
+      credentials: 'omit',
+      cache: 'no-store',
+      redirect: 'error',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tokenGoogle },
+      body: JSON.stringify(dados),
+    });
+  }
+
+  ativar.addEventListener('click', async () => {
+    const sessao = credencial;
+    if (!sessao) return;
+    ativar.disabled = true;
+    try {
+      if (!('Notification' in window) || !navigator.serviceWorker || !window.firebase) {
+        throw new Error('Abra no Chrome do Android para ativar os avisos.');
+      }
+      if (await Notification.requestPermission() !== 'granted') {
+        throw new Error('Permita as notificações no Android.');
+      }
+      const registro = await navigator.serviceWorker.register('./sw-offline.js');
+      const ativo = await navigator.serviceWorker.ready;
+      if (ativo.scope !== registro.scope || sessao !== credencial) return;
+      const nome = 'avisos-pedidos-piloto';
+      const app = firebase.apps.find(item => item.name === nome) ?? firebase.initializeApp(config, nome);
+      const token = await app.messaging().getToken({ serviceWorkerRegistration: registro, vapidKey });
+      if (!token || sessao !== credencial) return;
+      const resposta = await requisitar(sessao, { acao: 'vincularAparelho', tokenAparelho: token });
+      if (sessao !== credencial) return;
+      if (!resposta.ok || (await resposta.json()).sucesso !== true) {
+        throw new Error('O Worker não confirmou o vínculo (HTTP ' + resposta.status + ').');
+      }
+      copiar.hidden = false;
+      status.textContent = 'Android vinculado ao Worker de teste.';
+    } catch (erro) {
+      if (sessao === credencial) status.textContent = erro.message || 'Não foi possível ativar os avisos.';
+    } finally {
+      ativar.disabled = false;
+    }
+  });
+
+  copiar.addEventListener('click', async () => {
+    if (!conta) return;
+    const codigo = 'OF-' + crypto.randomUUID().toUpperCase();
+    const sql = [
+      "INSERT OR IGNORE INTO fornecedores_pedidos (id, nome, tipo) VALUES ('loja-teste', 'Loja fictícia', 'loja');",
+      "INSERT INTO pedidos_clientes (codigo, conta_google, fornecedor_id, materiais, resposta, versao_resposta)",
+      "VALUES ('" + codigo + "', '" + conta + "', 'loja-teste', 'Pedido fictício para testar aviso', 'Seu orçamento de teste chegou.', 'v1');",
+      "INSERT INTO fila_avisos_pedidos (codigo, versao) VALUES ('" + codigo + "', 'v1');",
+    ].join('\n');
+    campoSql.value = sql;
+    campoSql.hidden = false;
+    try {
+      await navigator.clipboard.writeText(sql);
+      status.textContent = 'SQL copiado. Execute no Console do banco D1 de teste.';
+    } catch {
+      status.textContent = 'Copie o SQL abaixo e execute no Console do banco D1 de teste.';
+      campoSql.select();
+    }
+  });
 
   async function consultar({ credential }) {
     if (!credential) return;
     const atual = ++consulta;
+    credencial = conta = undefined;
+    ativar.hidden = copiar.hidden = campoSql.hidden = true;
+    campoSql.value = '';
     lista.replaceChildren();
     status.textContent = 'Consultando pedidos…';
     try {
-      const resposta = await fetch(endpoint, {
-        method: 'POST',
-        credentials: 'omit',
-        cache: 'no-store',
-        redirect: 'error',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + credential },
-        body: JSON.stringify({ acao: 'listarPedidos' }),
-      });
+      const resposta = await requisitar(credential, { acao: 'listarPedidos' });
       if (atual !== consulta) return;
       if (resposta.status === 401) {
         status.textContent = 'O Worker recusou a credencial Google.';
@@ -46,6 +124,12 @@
       const dados = await resposta.json();
       if (atual !== consulta) return;
       if (dados.sucesso !== true || !Array.isArray(dados.pedidos)) throw new Error();
+      const parte = credential.split('.')[1].replaceAll('-', '+').replaceAll('_', '/');
+      const identidade = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(parte), caractere => caractere.charCodeAt(0))));
+      if (!/^[0-9]{10,35}$/.test(identidade.sub ?? '')) throw new Error();
+      credencial = credential;
+      conta = identidade.sub;
+      ativar.hidden = false;
       status.textContent = dados.pedidos.length
         ? 'Consulta concluída.'
         : 'Login confirmado. Nenhum pedido nesta conta de teste.';
