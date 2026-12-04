@@ -1,0 +1,84 @@
+import * as cotacoes from './cotacoes-previa.mjs';
+
+const texto = (valor, limite) => typeof valor === 'string' && valor.trim().length > 0 && valor.length <= limite;
+
+export function criarApiCotacoes(verificarIdentidade) {
+  return async function fetchCotacoes(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname !== '/api/cotacoes') return new Response(null, { status: 404 });
+    const json = (dados, status = 200) => Response.json(dados, {
+      status, headers: { 'Cache-Control': 'no-store' },
+    });
+    if (request.method === 'GET') return json({ googleClientId: env.GOOGLE_CLIENT_ID ?? null });
+    if (request.method !== 'POST') return json({ erro: 'Método inválido.' }, 405);
+    const token = request.headers.get('Authorization')?.match(/^Bearer (\S{1,4096})$/)?.[1];
+    let conta;
+    try { if (token) conta = await verificarIdentidade(token, env); } catch {}
+    if (!conta) return json({ erro: 'Entre com sua conta Google.' }, 401);
+
+    let dados;
+    try {
+      const leitor = request.body?.getReader();
+      if (!leitor) return json({ erro: 'Pedido inválido.' }, 400);
+      const decoder = new TextDecoder();
+      let corpo = '';
+      let tamanho = 0;
+      try {
+        while (true) {
+          const { value, done } = await leitor.read();
+          if (done) break;
+          tamanho += value.byteLength;
+          if (tamanho > 8192) {
+            await leitor.cancel();
+            return json({ erro: 'Pedido muito grande.' }, 413);
+          }
+          corpo += decoder.decode(value, { stream: true });
+        }
+      } finally { leitor.releaseLock(); }
+      dados = JSON.parse(corpo + decoder.decode());
+      if (!dados || typeof dados !== 'object') throw new TypeError();
+      const db = env.COTACOES_DB;
+      const { acao, fornecedor, categoria, cidade, codigo, materiais } = dados;
+      switch (acao) {
+        case 'categorias':
+          return json(await cotacoes.listarCategorias(db));
+        case 'fornecedores':
+          if (!texto(categoria, 80) || !texto(cidade, 80)) throw new TypeError();
+          return json(await cotacoes.listarFornecedores(db, dados));
+        case 'criar': {
+          if (!texto(categoria, 80) || !texto(cidade, 80) || !texto(materiais, 1000) ||
+              (fornecedor != null && !texto(fornecedor, 80))) throw new TypeError();
+          const pedido = await cotacoes.criarCotacao(db, conta, dados);
+          return pedido ? json(pedido, 201) : json({ erro: 'Nenhum fornecedor disponível.' }, 409);
+        }
+        case 'meusPedidos':
+          return json(await cotacoes.listarCotacoesCliente(db, conta));
+        case 'minhasLojas': {
+          const { results } = await db.prepare(`
+            SELECT f.id, f.nome FROM cotacao_fornecedores f
+            JOIN cotacao_contas_fornecedores a ON a.fornecedor = f.id
+            WHERE a.conta = ? AND f.ativo = 1 ORDER BY f.nome
+          `).bind(conta).all();
+          return json(results);
+        }
+        case 'pedidosLoja':
+          if (!texto(fornecedor, 80)) throw new TypeError();
+          return json(await cotacoes.listarCotacoesFornecedor(db, conta, fornecedor));
+        case 'responder':
+        case 'ler': {
+          if (!texto(codigo, 80) || !texto(fornecedor, 80)) throw new TypeError();
+          const resultado = await (acao === 'ler'
+            ? cotacoes.marcarRespostaLida(db, conta, dados)
+            : cotacoes.registrarResposta(db, conta, dados));
+          return resultado ? json(resultado) : json({ erro: 'Pedido indisponível ou atualizado. Recarregue a lista.' }, 409);
+        }
+        default:
+          throw new TypeError();
+      }
+    } catch (erro) {
+      return erro instanceof TypeError || erro instanceof SyntaxError
+        ? json({ erro: 'Confira os dados e tente novamente.' }, 400)
+        : json({ erro: 'Serviço de teste indisponível.' }, 503);
+    }
+  };
+}
