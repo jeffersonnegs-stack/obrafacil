@@ -73,12 +73,17 @@ async function listarMeusPedidos() {
       ler.onclick = executar(async () => {
         await api('ler', { codigo: item.codigo, fornecedor: item.fornecedor, versao: item.versao });
         await listarMeusPedidos();
+        const registro = await navigator.serviceWorker?.getRegistration();
+        const avisos = await registro?.getNotifications({ tag: item.codigo + ':' + item.fornecedor });
+        avisos?.forEach(aviso => aviso.close());
       });
       resposta.append(ler);
     }
     grupos.get(item.codigo).append(resposta);
   }
   $('meus').classList.toggle('novo', novas > 0);
+  if (novas) navigator.setAppBadge?.(novas).catch(() => {});
+  else navigator.clearAppBadge?.().catch(() => {});
   $('contador').textContent = novas ? '· ' + novas + (novas === 1 ? ' nova resposta' : ' novas respostas') : '';
   $('pedidos').replaceChildren(...(grupos.size ? grupos.values() : [elemento('p', 'Nenhuma cotação registrada.')]));
 }

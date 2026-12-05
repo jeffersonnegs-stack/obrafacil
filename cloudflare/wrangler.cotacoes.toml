@@ -1,6 +1,7 @@
 name = "obrafacil-cotacoes-previa"
 main = "cotacoes-worker.mjs"
 compatibility_date = "2025-12-01"
+keep_vars = true
 
 [assets]
 directory = "./cotacoes-preview-assets"
