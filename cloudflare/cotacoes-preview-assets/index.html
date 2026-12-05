@@ -30,6 +30,12 @@ details > form { margin-top: 14px }
 [role=status]:empty { display: none }
 .hint { color: #475c53 }
 #atualizar { margin-block: 12px }
+#novo-item { min-width: 0; display: grid; gap: 10px; border: 1px solid #d7dfda; border-radius: 10px; margin: 0; padding: 14px }
+#itens-cotacao { display: grid; gap: 8px; margin: 0; padding-left: 24px }
+#itens-cotacao:empty { display: none }
+#itens-cotacao button { width: auto; margin: 4px 0 0 8px; padding: 4px 10px }
+#itens-cotacao button:last-child { background: white; color: #205d4d; border: 1px solid currentColor }
+.materiais-cotados { white-space: pre-line; overflow-wrap: anywhere }
 </style>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js" defer></script>
@@ -44,11 +50,22 @@ details > form { margin-top: 14px }
 <div id="area" hidden>
 <section><h2>Solicitar cotação</h2>
 <form id="cotacao">
-<label>Categoria<select name="categoria" required></select></label>
 <label>Cidade de entrega<input name="cidade" maxlength="80" required></label>
-<label>Materiais e quantidades<textarea name="materiais" maxlength="1000" required></textarea></label>
+<label>Categoria<select name="categoria" required></select></label>
+<fieldset id="novo-item" disabled>
+<legend>Produtos</legend>
+<label>Produto<input id="produto" maxlength="120" list="sugestoes-produtos" autocomplete="off"></label>
+<datalist id="sugestoes-produtos"></datalist>
+<label>Quantidade<input id="quantidade-produto" type="number" min="0.001" step="any"></label>
+<label>Unidade<input id="unidade-produto" maxlength="30" placeholder="Ex.: m², peças"></label>
+<label>Medidas ou detalhes<input id="medidas-produto" maxlength="120"></label>
+<button id="adicionar-item" type="button">Adicionar item</button>
+<button id="cancelar-item" type="button" hidden>Cancelar edição</button>
+</fieldset>
+<ul id="itens-cotacao" aria-label="Itens da cotação"></ul>
+<label>Observação (opcional)<textarea name="observacao" maxlength="300"></textarea></label>
 <label>Enviar para<select name="fornecedor" required></select></label>
-<button>Solicitar cotação</button>
+<button id="solicitar-cotacao" disabled>Solicitar cotação</button>
 </form></section>
 <section id="meus"><h2>Meus Pedidos <span id="contador"></span></h2>
 <button id="avisos" hidden>Ativar avisos neste aparelho</button><button id="atualizar">Atualizar pedidos</button><div id="pedidos"></div></section>

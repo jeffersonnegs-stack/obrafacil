@@ -23,6 +23,21 @@ export async function listarFornecedores(db, { categoria, cidade }) {
   return results;
 }
 
+export async function buscarProdutos(db, { categoria, cidade, fornecedor, busca }) {
+  const partes = busca.trim().split(/\s+/).slice(0, 5);
+  const filtros = partes.map(() => "AND instr(lower(p.nome || ' ' || p.variacao), lower(?)) > 0").join(' ');
+  const { results } = await db.prepare(`
+    SELECT DISTINCT p.nome, p.variacao, p.unidade
+    FROM cotacao_produtos p
+    JOIN cotacao_atendimento a ON a.fornecedor = p.fornecedor AND a.categoria = p.categoria
+    JOIN cotacao_categorias c ON c.id = a.categoria AND c.ativa = 1
+    JOIN cotacao_fornecedores f ON f.id = a.fornecedor AND f.ativo = 1
+    WHERE p.categoria = ? AND a.cidade = ? AND (? IS NULL OR f.id = ?) ${filtros}
+    ORDER BY p.nome, p.variacao, p.unidade LIMIT 20
+  `).bind(categoria, normalizarCidade(cidade), fornecedor ?? null, fornecedor ?? null, ...partes).all();
+  return results;
+}
+
 export async function criarCotacao(db, conta, { categoria, cidade, materiais, fornecedor = null }) {
   const codigo = 'OF-' + crypto.randomUUID().toUpperCase();
   const regiao = normalizarCidade(cidade);

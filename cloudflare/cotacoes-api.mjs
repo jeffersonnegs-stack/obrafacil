@@ -67,6 +67,10 @@ export function criarApiCotacoes(verificarIdentidade) {
         case 'fornecedores':
           if (!texto(categoria, 80) || !texto(cidade, 80)) throw new TypeError();
           return json(await cotacoes.listarFornecedores(db, dados));
+        case 'buscarProdutos':
+          if (!texto(categoria, 80) || !texto(cidade, 80) || !texto(dados.busca, 120) ||
+              (fornecedor != null && !texto(fornecedor, 80))) throw new TypeError();
+          return json(await cotacoes.buscarProdutos(db, dados));
         case 'criar': {
           if (!texto(categoria, 80) || !texto(cidade, 80) || !texto(materiais, 1000) ||
               (fornecedor != null && !texto(fornecedor, 80))) throw new TypeError();
