@@ -3,6 +3,25 @@ const $ = id => document.getElementById(id);
 const form = $('cotacao');
 const { categoria, cidade, fornecedor } = form.elements;
 const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const decimais = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function lerCentavos(campo) {
+  const valor = campo.value.trim();
+  const brasileiro = /^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(valor);
+  const decimalComPonto = /^\d+\.\d{1,2}$/.test(valor);
+  if (!brasileiro && !decimalComPonto) {
+    campo.focus();
+    throw new Error('Informe um valor como 1000 ou 1.000,00.');
+  }
+  const normalizado = brasileiro ? valor.replaceAll('.', '').replace(',', '.') : valor;
+  const [inteiro, decimal = ''] = normalizado.split('.');
+  const centavos = Number(inteiro) * 100 + Number(decimal.padEnd(2, '0'));
+  if (!Number.isSafeInteger(centavos) || centavos > 1000000000) {
+    campo.focus();
+    throw new Error('Informe um valor de até R$ 10.000.000,00.');
+  }
+  return centavos;
+}
 let token;
 let sessao = 0;
 let consulta = 0;
@@ -288,15 +307,15 @@ async function listarVendas() {
       ]) {
         const label = elemento('label', rotulo);
         const input = document.createElement('input');
-        Object.assign(input, { name: nome, type: 'number', min: '0', max: '10000000',
-          step: '0.01', value: '0', required: true });
+        Object.assign(input, { name: nome, type: 'text', inputMode: 'decimal',
+          value: '0,00', maxLength: 18, required: true });
         label.append(input);
         formulario.append(label);
       }
       formulario.append(elemento('button', 'Confirmar venda'));
       formulario.onsubmit = executar(async () => {
         const valores = Object.fromEntries(['lajes', 'ferragens', 'frete'].map(chave => [
-          chave, Math.round(formulario.elements[chave].valueAsNumber * 100),
+          chave, lerCentavos(formulario.elements[chave]),
         ]));
         await api('confirmarVenda', { ...dados, ...valores });
         await Promise.all([listarVendas(), listarMeusPedidos()]);
@@ -333,25 +352,35 @@ async function listarPedidosLoja() {
     materiais.className = 'materiais-cotados';
     bloco.append(elemento('h3', item.categoria + ' · ' + item.codigo), elemento('p', item.cidade), materiais);
     const resposta = document.createElement('form');
-    for (const [nome, titulo, min, passo, valor] of [
-      ['preco', 'Materiais (R$)', '0.01', '0.01', item.preco_centavos == null ? '' : item.preco_centavos / 100],
-      ['frete', 'Frete (R$)', '0', '0.01', item.frete_centavos == null ? '' : item.frete_centavos / 100],
-      ['prazo', 'Prazo em dias', '0', '1', item.prazo_dias ?? ''],
+    for (const [nome, titulo, valor] of [
+      ['preco', 'Materiais (R$)', item.preco_centavos],
+      ['frete', 'Frete (R$)', item.frete_centavos],
+      ['prazo', 'Prazo em dias', item.prazo_dias],
     ]) {
       const rotulo = elemento('label', titulo);
       const campo = document.createElement('input');
-      Object.assign(campo, { name: nome, type: 'number', min, step: passo, value: valor, required: true });
+      Object.assign(campo, { name: nome, required: true });
+      if (nome === 'prazo') {
+        Object.assign(campo, { type: 'number', min: '0', step: '1', value: valor ?? '' });
+      } else {
+        Object.assign(campo, { type: 'text', inputMode: 'decimal', maxLength: 18,
+          value: valor == null ? '' : decimais.format(valor / 100) });
+      }
       rotulo.append(campo);
       resposta.append(rotulo);
     }
     resposta.append(elemento('button', item.versao ? 'Atualizar orçamento' : 'Enviar orçamento'));
     resposta.onsubmit = executar(async () => {
       const { preco, frete, prazo } = resposta.elements;
+      const precoCentavos = lerCentavos(preco);
+      if (!precoCentavos) {
+        preco.focus();
+        throw new Error('Informe um valor de materiais maior que zero.');
+      }
       await api('responder', {
         codigo: item.codigo, fornecedor: loja, versao: item.versao,
         materiaisCotados: item.materiais,
-        precoCentavos: Math.round(preco.valueAsNumber * 100),
-        freteCentavos: Math.round(frete.valueAsNumber * 100), prazoDias: prazo.valueAsNumber,
+        precoCentavos, freteCentavos: lerCentavos(frete), prazoDias: prazo.valueAsNumber,
       });
       $('estado').textContent = 'Orçamento registrado.';
       await listarPedidosLoja();
