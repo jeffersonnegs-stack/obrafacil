@@ -69,7 +69,10 @@ INSERT OR IGNORE INTO cotacao_categorias (id, nome) VALUES
   ('eletrica', 'Elétrica'),
   ('hidraulica', 'Hidráulica'),
   ('paisagismo', 'Paisagismo'),
-  ('material-construcao', 'Material de construção');
+  ('material-construcao', 'Material de construção'),
+  ('construcao', 'Construção'),
+  ('pintura', 'Pintura'),
+  ('reforma', 'Reforma');
 
 CREATE TABLE IF NOT EXISTS cotacao_aparelhos (
   token TEXT PRIMARY KEY,
