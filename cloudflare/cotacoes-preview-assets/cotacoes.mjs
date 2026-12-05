@@ -83,9 +83,10 @@ function agendarBusca() {
       const opcao = elemento('button', nome + ' — ' + item.unidade);
       opcao.type = 'button';
       opcao.onclick = () => {
-        produto.value = nome;
+        produto.value = item.nome;
         unidade.value = item.unidade;
         unidade.readOnly = true;
+        medidas.value = item.variacao;
         sugestoes.replaceChildren();
         quantidade.focus();
       };
@@ -96,7 +97,10 @@ function agendarBusca() {
 }
 
 produto.oninput = () => {
-  if (unidade.readOnly) unidade.value = '';
+  if (unidade.readOnly) {
+    unidade.value = '';
+    medidas.value = '';
+  }
   unidade.readOnly = false;
   agendarBusca();
 };
@@ -381,7 +385,11 @@ form.onsubmit = executar(async () => {
   mostrarItens();
   await listarMeusPedidos();
 });
-categoria.onchange = cidade.onchange = executar(async () => {
+categoria.onchange = executar(async () => {
+  limparEditor();
+  await listarDestinos();
+});
+cidade.onchange = executar(async () => {
   if (unidade.readOnly) unidade.value = '';
   unidade.readOnly = false;
   await listarDestinos();

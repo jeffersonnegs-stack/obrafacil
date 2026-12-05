@@ -25,7 +25,7 @@ export async function listarFornecedores(db, { categoria, cidade }) {
 
 export async function buscarProdutos(db, { categoria, cidade, fornecedor, busca }) {
   const partes = busca.trim().split(/\s+/).slice(0, 5);
-  const filtros = partes.map(() => "AND instr(lower(p.nome || ' ' || p.variacao), lower(?)) > 0").join(' ');
+  const filtros = partes.map(() => "AND instr(lower(p.nome || ' ' || p.variacao || ' ' || p.codigo), lower(?)) > 0").join(' ');
   const { results } = await db.prepare(`
     SELECT DISTINCT p.nome, p.variacao, p.unidade
     FROM cotacao_produtos p
