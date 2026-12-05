@@ -64,6 +64,16 @@ export async function listarCotacoesCliente(db, conta) {
   return results;
 }
 
+export async function editarCotacao(db, conta, { codigo, materiais, materiaisAnteriores }) {
+  return db.prepare(`
+    UPDATE cotacoes SET materiais = ?
+    WHERE codigo = ? AND conta = ? AND materiais = ?
+      AND NOT EXISTS (SELECT 1 FROM cotacao_destinos d WHERE d.codigo = cotacoes.codigo AND d.versao > 0)
+      AND NOT EXISTS (SELECT 1 FROM cotacao_vendas v WHERE v.codigo = cotacoes.codigo)
+    RETURNING codigo
+  `).bind(materiais.trim(), codigo, conta, materiaisAnteriores).first();
+}
+
 export async function listarCotacoesFornecedor(db, conta, fornecedor) {
   const { results } = await db.prepare(`
     SELECT p.codigo, p.materiais, p.cidade, c.nome AS categoria,
@@ -79,7 +89,7 @@ export async function listarCotacoesFornecedor(db, conta, fornecedor) {
 }
 
 export async function registrarResposta(db, conta, { codigo, fornecedor, versao,
-  precoCentavos, freteCentavos, prazoDias }) {
+  precoCentavos, freteCentavos, prazoDias, materiaisCotados = null }) {
   if (![versao, precoCentavos, freteCentavos, prazoDias].every(Number.isSafeInteger) ||
       versao < 0 || precoCentavos < 1 || freteCentavos < 0 || prazoDias < 0) {
     throw new TypeError('Resposta inválida.');
@@ -89,11 +99,15 @@ export async function registrarResposta(db, conta, { codigo, fornecedor, versao,
     UPDATE cotacao_destinos
     SET preco_centavos = ?, frete_centavos = ?, prazo_dias = ?, versao = versao + 1
     WHERE codigo = ? AND fornecedor = ? AND versao = ?
+      AND (? IS NULL OR EXISTS (
+        SELECT 1 FROM cotacoes p WHERE p.codigo = cotacao_destinos.codigo AND p.materiais = ?
+      ))
       AND EXISTS (
         SELECT 1 FROM cotacao_contas_fornecedores WHERE conta = ? AND fornecedor = ?
       )
     RETURNING versao
-  `).bind(precoCentavos, freteCentavos, prazoDias, codigo, fornecedor, versao, conta, fornecedor).first();
+  `).bind(precoCentavos, freteCentavos, prazoDias, codigo, fornecedor, versao,
+    materiaisCotados, materiaisCotados, conta, fornecedor).first();
 }
 
 export async function marcarRespostaLida(db, conta, { codigo, fornecedor, versao }) {

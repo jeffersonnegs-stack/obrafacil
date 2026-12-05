@@ -55,11 +55,36 @@ async function listarMeusPedidos() {
   const pedidos = await api('meusPedidos');
   if (ativa !== sessao) return;
   const grupos = new Map();
+  const bloqueados = new Set(pedidos.filter(item => item.versao || item.status_venda).map(item => item.codigo));
   let novas = 0;
   for (const item of pedidos) {
     if (!grupos.has(item.codigo)) {
       const bloco = elemento('article', '');
       bloco.append(elemento('h3', item.categoria + ' · ' + item.codigo), elemento('p', item.materiais + ' · ' + item.cidade));
+      if (!bloqueados.has(item.codigo)) {
+        const editar = elemento('details', '');
+        const formulario = elemento('form', '');
+        const rotulo = elemento('label', 'Materiais e quantidades');
+        const campo = elemento('textarea', '');
+        Object.assign(campo, { value: item.materiais, maxLength: 1000, required: true });
+        const salvar = elemento('button', 'Salvar correção');
+        rotulo.append(campo);
+        formulario.append(rotulo, salvar);
+        formulario.onsubmit = executar(async () => {
+          salvar.disabled = true;
+          try {
+            await api('editarCotacao', {
+              codigo: item.codigo, materiais: campo.value, materiaisAnteriores: item.materiais,
+            });
+            await listarMeusPedidos();
+            $('estado').textContent = 'Cotação corrigida.';
+          } finally {
+            salvar.disabled = false;
+          }
+        });
+        editar.append(elemento('summary', 'Editar cotação'), formulario);
+        bloco.append(editar);
+      }
       grupos.set(item.codigo, bloco);
     }
     const resposta = elemento('article', '');
@@ -190,6 +215,7 @@ async function listarPedidosLoja() {
       const { preco, frete, prazo } = resposta.elements;
       await api('responder', {
         codigo: item.codigo, fornecedor: loja, versao: item.versao,
+        materiaisCotados: item.materiais,
         precoCentavos: Math.round(preco.valueAsNumber * 100),
         freteCentavos: Math.round(frete.valueAsNumber * 100), prazoDias: prazo.valueAsNumber,
       });

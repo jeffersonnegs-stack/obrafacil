@@ -73,6 +73,13 @@ export function criarApiCotacoes(verificarIdentidade) {
           const pedido = await cotacoes.criarCotacao(db, conta, dados);
           return pedido ? json(pedido, 201) : json({ erro: 'Nenhum fornecedor disponível.' }, 409);
         }
+        case 'editarCotacao': {
+          if (!texto(codigo, 80) || !texto(materiais, 1000) ||
+              !texto(dados.materiaisAnteriores, 1000)) throw new TypeError();
+          const pedido = await cotacoes.editarCotacao(db, conta, dados);
+          return pedido ? json(pedido)
+            : json({ erro: 'A cotação foi atualizada ou já recebeu resposta. Recarregue seus pedidos.' }, 409);
+        }
         case 'vendas':
           return json(await comissoes.listarVendas(db, conta));
         case 'sinalizarVenda':
@@ -99,6 +106,8 @@ export function criarApiCotacoes(verificarIdentidade) {
         case 'responder':
         case 'ler': {
           if (!texto(codigo, 80) || !texto(fornecedor, 80)) throw new TypeError();
+          if (acao === 'responder' && dados.materiaisCotados != null &&
+              !texto(dados.materiaisCotados, 1000)) throw new TypeError();
           const resultado = await (acao === 'ler'
             ? cotacoes.marcarRespostaLida(db, conta, dados)
             : cotacoes.registrarResposta(db, conta, dados));
