@@ -78,19 +78,37 @@ function agendarBusca() {
     });
     if (atual !== consultaProduto) return;
     for (const item of resultados) {
-      const opcao = new Option(item.unidade, [item.nome, item.variacao].filter(Boolean).join(' · '));
-      opcao.dataset.unidade = item.unidade;
-      sugestoes.append(opcao);
+      const nome = [item.nome, item.variacao].filter(Boolean).join(' · ');
+      const linha = elemento('li', '');
+      const opcao = elemento('button', nome + ' — ' + item.unidade);
+      opcao.type = 'button';
+      opcao.onclick = () => {
+        produto.value = nome;
+        unidade.value = item.unidade;
+        unidade.readOnly = true;
+        sugestoes.replaceChildren();
+        quantidade.focus();
+      };
+      linha.append(opcao);
+      sugestoes.append(linha);
     }
   }), 180);
 }
 
 produto.oninput = () => {
-  const opcao = Array.from(sugestoes.options).find(item => item.value === produto.value);
-  if (opcao) {
-    unidade.value = opcao.dataset.unidade;
-    quantidade.focus();
-  } else agendarBusca();
+  if (unidade.readOnly) unidade.value = '';
+  unidade.readOnly = false;
+  agendarBusca();
+};
+produto.onkeydown = evento => {
+  if (evento.key === 'ArrowDown' && sugestoes.firstElementChild) {
+    evento.preventDefault();
+    sugestoes.querySelector('button').focus();
+  } else if (evento.key === 'Escape') {
+    consultaProduto++;
+    clearTimeout(atrasoBusca);
+    sugestoes.replaceChildren();
+  }
 };
 fornecedor.onchange = agendarBusca;
 
@@ -98,6 +116,7 @@ function limparEditor() {
   indiceEdicao = -1;
   consultaProduto++;
   for (const campo of [produto, quantidade, unidade, medidas]) campo.value = '';
+  unidade.readOnly = false;
   sugestoes.replaceChildren();
   $('adicionar-item').textContent = 'Adicionar item';
   $('cancelar-item').hidden = true;
@@ -116,6 +135,7 @@ function mostrarItens() {
       produto.value = item.produto;
       quantidade.value = item.quantidade;
       unidade.value = item.unidade;
+      unidade.readOnly = item.unidadeCatalogo;
       medidas.value = item.medidas;
       $('adicionar-item').textContent = 'Salvar item';
       $('cancelar-item').hidden = false;
@@ -145,7 +165,7 @@ $('adicionar-item').onclick = executar(() => {
     throw new Error('Informe uma quantidade válida.');
   }
   const item = { produto: produto.value.trim(), quantidade: quantidade.valueAsNumber,
-    unidade: unidade.value.trim(), medidas: medidas.value.trim() };
+    unidade: unidade.value.trim(), medidas: medidas.value.trim(), unidadeCatalogo: unidade.readOnly };
   if (indiceEdicao < 0) itensCotacao.push(item);
   else itensCotacao[indiceEdicao] = item;
   limparEditor();
@@ -361,7 +381,11 @@ form.onsubmit = executar(async () => {
   mostrarItens();
   await listarMeusPedidos();
 });
-categoria.onchange = cidade.onchange = executar(listarDestinos);
+categoria.onchange = cidade.onchange = executar(async () => {
+  if (unidade.readOnly) unidade.value = '';
+  unidade.readOnly = false;
+  await listarDestinos();
+});
 $('atualizar').onclick = executar(listarMeusPedidos);
 const arquivoCatalogo = $('arquivo-catalogo');
 const estadoCatalogo = $('estado-catalogo');

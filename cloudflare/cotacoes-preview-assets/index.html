@@ -31,6 +31,10 @@ details > form { margin-top: 14px }
 .hint { color: #475c53 }
 #atualizar { margin-block: 12px }
 #novo-item { min-width: 0; display: grid; gap: 10px; border: 1px solid #d7dfda; border-radius: 10px; margin: 0; padding: 14px }
+#sugestoes-produtos { margin: -10px 0 0; padding: 4px; max-height: 220px; overflow: auto; list-style: none; border: 1px solid #83968e; border-radius: 8px }
+#sugestoes-produtos:empty { display: none }
+#sugestoes-produtos button { text-align: left; background: white; color: #205d4d }
+#sugestoes-produtos button:hover, #sugestoes-produtos button:focus-visible { background: #edf5ef }
 #itens-cotacao { display: grid; gap: 8px; margin: 0; padding-left: 24px }
 #itens-cotacao:empty { display: none }
 #itens-cotacao button { width: auto; margin: 4px 0 0 8px; padding: 4px 10px }
@@ -54,10 +58,10 @@ details > form { margin-top: 14px }
 <label>Categoria<select name="categoria" required></select></label>
 <fieldset id="novo-item" disabled>
 <legend>Produtos</legend>
-<label>Produto<input id="produto" maxlength="120" list="sugestoes-produtos" autocomplete="off"></label>
-<datalist id="sugestoes-produtos"></datalist>
+<label>Produto<input id="produto" maxlength="120" aria-controls="sugestoes-produtos" autocomplete="off"></label>
+<ul id="sugestoes-produtos" aria-label="Sugestões de produtos"></ul>
 <label>Quantidade<input id="quantidade-produto" type="number" min="0.001" step="any"></label>
-<label>Unidade<input id="unidade-produto" maxlength="30" placeholder="Ex.: m², peças"></label>
+<label>Unidade de medida<input id="unidade-produto" maxlength="30" placeholder="Ex.: m², un, barra"></label>
 <label>Medidas ou detalhes<input id="medidas-produto" maxlength="120"></label>
 <button id="adicionar-item" type="button">Adicionar item</button>
 <button id="cancelar-item" type="button" hidden>Cancelar edição</button>
