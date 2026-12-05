@@ -1,0 +1,15 @@
+name = "obrafacil-cotacoes-oficial"
+main = "cotacoes-worker.mjs"
+compatibility_date = "2025-12-01"
+keep_vars = true
+
+[[d1_databases]]
+binding = "COTACOES_DB"
+database_name = "obrafacil-cotacoes-oficial"
+database_id = "37b1fc39-952e-498b-9279-3d554b8299a7"
+
+[vars]
+APP_ORIGIN = "https://jeffersonnegs-stack.github.io"
+GOOGLE_CLIENT_ID = "913143697622-3gqdc5t7k8d4ooctbvm7mdh938o5e2k7.apps.googleusercontent.com"
+
+# Configure o Firebase oficial antes de habilitar o cron de avisos.
