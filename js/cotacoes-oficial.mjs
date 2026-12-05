@@ -64,7 +64,20 @@ async function listarMeusPedidos() {
     }
     const resposta = elemento('article', '');
     resposta.append(elemento('h3', item.nome_fornecedor));
-    resposta.append(elemento('p', item.versao
+    if (item.whatsapp && /^55\d{11}$/.test(item.whatsapp)) {
+      const mensagem = [
+        'Olá! Quero solicitar um orçamento pelo ObraFácil.',
+        'Cotação: ' + item.codigo,
+        'Categoria: ' + item.categoria,
+        'Cidade de entrega: ' + item.cidade,
+        'Materiais e quantidades: ' + item.materiais,
+      ].join('\n');
+      const link = elemento('a', 'Enviar cotação pelo WhatsApp');
+      link.href = 'https://wa.me/' + item.whatsapp + '?text=' + encodeURIComponent(mensagem);
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      resposta.append(elemento('p', 'Envie a cotação e acompanhe a resposta na conversa do WhatsApp.'), link);
+    } else resposta.append(elemento('p', item.versao
       ? 'Materiais ' + moeda.format(item.preco_centavos / 100) + ' · frete ' + moeda.format(item.frete_centavos / 100) + ' · ' + item.prazo_dias + ' dia(s)'
       : 'Aguardando resposta'));
     if (item.nao_lida) {
@@ -136,6 +149,7 @@ form.onsubmit = executar(async () => {
   $('estado').textContent = pedido.codigo + ' · ' + pedido.totalFornecedores + ' fornecedor(es).';
   form.elements.materiais.value = '';
   await listarMeusPedidos();
+  $('meus').scrollIntoView({ block: 'nearest' });
 });
 categoria.onchange = cidade.onchange = executar(listarDestinos);
 $('atualizar').onclick = executar(listarMeusPedidos);
