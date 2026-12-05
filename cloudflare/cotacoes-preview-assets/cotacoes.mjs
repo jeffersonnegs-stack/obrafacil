@@ -74,9 +74,12 @@ function agendarBusca() {
   atrasoBusca = setTimeout(executar(async () => {
     const resultados = await api('buscarProdutos', {
       categoria: categoria.value, cidade: cidade.value, busca,
-      fornecedor: fornecedor.value && fornecedor.value !== '*' ? fornecedor.value : null,
     });
     if (atual !== consultaProduto) return;
+    if (!resultados.length) {
+      sugestoes.append(elemento('li', 'Nenhum produto encontrado. Você pode digitar o nome completo.'));
+      return;
+    }
     for (const item of resultados) {
       const nome = [item.nome, item.variacao].filter(Boolean).join(' · ');
       const linha = elemento('li', '');
@@ -105,16 +108,16 @@ produto.oninput = () => {
   agendarBusca();
 };
 produto.onkeydown = evento => {
-  if (evento.key === 'ArrowDown' && sugestoes.firstElementChild) {
+  const primeiraSugestao = sugestoes.querySelector('button');
+  if (evento.key === 'ArrowDown' && primeiraSugestao) {
     evento.preventDefault();
-    sugestoes.querySelector('button').focus();
+    primeiraSugestao.focus();
   } else if (evento.key === 'Escape') {
     consultaProduto++;
     clearTimeout(atrasoBusca);
     sugestoes.replaceChildren();
   }
 };
-fornecedor.onchange = agendarBusca;
 
 function limparEditor() {
   indiceEdicao = -1;
