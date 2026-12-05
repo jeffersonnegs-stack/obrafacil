@@ -1,0 +1,20 @@
+name = "obrafacil-cotacoes-oficial"
+main = "cotacoes-worker.mjs"
+compatibility_date = "2025-12-01"
+keep_vars = true
+
+[[d1_databases]]
+binding = "COTACOES_DB"
+database_name = "obrafacil-cotacoes-oficial"
+database_id = "ID_DO_D1_OFICIAL"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+APP_ORIGIN = "https://jeffersonnegs-stack.github.io"
+GOOGLE_CLIENT_ID = "CLIENTE_GOOGLE_WEB"
+FIREBASE_PROJECT_ID = "PROJETO_FIREBASE_OFICIAL"
+FIREBASE_WEB_CONFIG = "{}"
+FIREBASE_VAPID_KEY = "CHAVE_PUBLICA_WEB_PUSH"
+# Configure FIREBASE_CLIENT_EMAIL e FIREBASE_PRIVATE_KEY como segredos do Worker.

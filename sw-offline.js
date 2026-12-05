@@ -83,3 +83,39 @@ self.addEventListener('notificationclick', event => {
     return self.clients.openWindow(destino.href);
   })());
 });
+
+const COTACAO_TAG = 'obrafacil-cotacao:';
+const COTACOES_URL = new URL('cotacoes.html#meus', scope);
+
+self.addEventListener('push', event => {
+  let dados;
+  try { dados = event.data?.json()?.data; } catch { return; }
+  if (dados?.tipo !== 'cotacao-oficial' ||
+      !/^OF-[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}$/.test(dados.codigo ?? '') ||
+      !/^[a-zA-Z0-9_-]{1,80}$/.test(dados.fornecedor ?? '')) return;
+
+  event.waitUntil((async () => {
+    await self.registration.showNotification('ObraFácil', {
+      body: 'Há um novo orçamento em Meus Pedidos.',
+      icon: new URL('assets/icons/icon-192.png', scope).href,
+      tag: COTACAO_TAG + dados.codigo + ':' + dados.fornecedor,
+    });
+    await self.navigator.setAppBadge?.().catch(() => {});
+    const janelas = await self.clients.matchAll({ type: 'window' });
+    for (const janela of janelas) janela.postMessage({ tipo: 'atualizar-cotacoes-oficiais' });
+  })());
+});
+
+self.addEventListener('notificationclick', event => {
+  if (!event.notification.tag.startsWith(COTACAO_TAG)) return;
+  event.notification.close();
+  event.waitUntil((async () => {
+    const janelas = await self.clients.matchAll({ type: 'window' });
+    const janela = janelas.find(item => new URL(item.url).pathname === COTACOES_URL.pathname);
+    if (janela) {
+      await janela.navigate(COTACOES_URL.href);
+      return janela.focus();
+    }
+    return self.clients.openWindow(COTACOES_URL.href);
+  })());
+});
