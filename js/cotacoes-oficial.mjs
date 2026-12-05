@@ -73,6 +73,7 @@ async function listarMeusPedidos() {
         'Materiais e quantidades: ' + item.materiais,
       ].join('\n');
       const link = elemento('a', 'Enviar cotação pelo WhatsApp');
+      link.className = 'botao-whatsapp';
       link.href = 'https://wa.me/' + item.whatsapp + '?text=' + encodeURIComponent(mensagem);
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
@@ -100,6 +101,7 @@ async function listarMeusPedidos() {
   else navigator.clearAppBadge?.().catch(() => {});
   $('contador').textContent = novas ? '· ' + novas + (novas === 1 ? ' nova resposta' : ' novas respostas') : '';
   $('pedidos').replaceChildren(...(grupos.size ? grupos.values() : [elemento('p', 'Nenhuma cotação registrada.')]));
+  return grupos;
 }
 
 async function listarPedidosLoja() {
@@ -146,10 +148,19 @@ form.onsubmit = executar(async () => {
     categoria: categoria.value, cidade: cidade.value, materiais: form.elements.materiais.value,
     fornecedor: destino === '*' ? null : destino,
   });
-  $('estado').textContent = pedido.codigo + ' · ' + pedido.totalFornecedores + ' fornecedor(es).';
+  $('estado').textContent = 'Cotação registrada.';
   form.elements.materiais.value = '';
-  await listarMeusPedidos();
-  $('meus').scrollIntoView({ block: 'nearest' });
+  const grupos = await listarMeusPedidos();
+  const bloco = grupos?.get(pedido.codigo);
+  if (!bloco) return;
+  bloco.scrollIntoView({ block: 'nearest' });
+  const botoesWhatsApp = bloco.querySelectorAll('.botao-whatsapp');
+  if (pedido.totalFornecedores === 1 && botoesWhatsApp.length === 1) {
+    botoesWhatsApp[0].focus({ preventScroll: true });
+  } else {
+    bloco.tabIndex = -1;
+    bloco.focus({ preventScroll: true });
+  }
 });
 categoria.onchange = cidade.onchange = executar(listarDestinos);
 $('atualizar').onclick = executar(listarMeusPedidos);
