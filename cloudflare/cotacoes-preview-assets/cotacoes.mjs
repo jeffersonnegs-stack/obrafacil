@@ -80,6 +80,22 @@ async function listarMeusPedidos() {
       });
       resposta.append(ler);
     }
+    if (item.status_venda) {
+      resposta.append(elemento('p', rotuloVenda[item.status_venda]));
+    } else if (item.pode_sinalizar_venda) {
+      const fechar = elemento('button', 'Fechei com a loja');
+      fechar.type = 'button';
+      fechar.onclick = executar(async () => {
+        fechar.disabled = true;
+        try {
+          await api('sinalizarVenda', { codigo: item.codigo, fornecedor: item.fornecedor });
+          await Promise.all([listarMeusPedidos(), listarVendas()]);
+        } finally {
+          fechar.disabled = false;
+        }
+      });
+      resposta.append(fechar);
+    }
     grupos.get(item.codigo).append(resposta);
   }
   $('meus').classList.toggle('novo', novas > 0);
@@ -88,6 +104,65 @@ async function listarMeusPedidos() {
   $('contador').textContent = novas ? '· ' + novas + (novas === 1 ? ' nova resposta' : ' novas respostas') : '';
   $('pedidos').replaceChildren(...(grupos.size ? grupos.values() : [elemento('p', 'Nenhuma cotação registrada.')]));
 }
+
+const rotuloVenda = {
+  sinalizada: 'Venda informada pelo cliente · aguardando confirmação',
+  confirmada: 'Venda confirmada',
+  recebida: 'Venda confirmada',
+};
+
+async function listarVendas() {
+  const ativa = sessao;
+  const { gestor, vendas } = await api('vendas');
+  if (ativa !== sessao) return;
+  $('comissoes').hidden = !gestor;
+  if (!gestor) return;
+  $('vendas').replaceChildren(...vendas.map(venda => {
+    const card = elemento('article', '');
+    const dados = { codigo: venda.codigo, fornecedor: venda.fornecedor };
+    card.append(elemento('h3', venda.nome_fornecedor), elemento('p', venda.materiais + ' · ' + venda.cidade));
+    card.append(elemento('p', rotuloVenda[venda.status]));
+    if (venda.status === 'sinalizada') {
+      const formulario = document.createElement('form');
+      for (const [nome, rotulo] of [
+        ['lajes', 'Lajes (R$) · ' + venda.regra_lajes / 100 + '%'],
+        ['ferragens', 'Ferragens (R$) · ' + venda.regra_ferragens / 100 + '%'],
+        ['frete', 'Frete (R$) · sem comissão'],
+      ]) {
+        const label = elemento('label', rotulo);
+        const input = document.createElement('input');
+        Object.assign(input, { name: nome, type: 'number', min: '0', max: '10000000',
+          step: '0.01', value: '0', required: true });
+        label.append(input);
+        formulario.append(label);
+      }
+      formulario.append(elemento('button', 'Confirmar venda'));
+      formulario.onsubmit = executar(async () => {
+        const valores = Object.fromEntries(['lajes', 'ferragens', 'frete'].map(chave => [
+          chave, Math.round(formulario.elements[chave].valueAsNumber * 100),
+        ]));
+        await api('confirmarVenda', { ...dados, ...valores });
+        await Promise.all([listarVendas(), listarMeusPedidos()]);
+      });
+      card.append(formulario);
+    } else {
+      const rotulo = venda.status === 'recebida' ? 'Comissão recebida' : 'Comissão a receber';
+      card.append(elemento('p', rotulo + ' · ' + moeda.format(venda.comissao_centavos / 100)));
+      if (venda.status === 'confirmada') {
+        const receber = elemento('button', 'Marcar comissão como recebida');
+        receber.onclick = executar(async () => {
+          await api('receberComissao', dados);
+          await listarVendas();
+        });
+        card.append(receber);
+      }
+    }
+    return card;
+  }));
+  if (!vendas.length) $('vendas').append(elemento('p', 'Nenhuma venda informada.'));
+}
+
+$('atualizar-vendas').onclick = executar(listarVendas);
 
 async function listarPedidosLoja() {
   const ativa = sessao;
@@ -239,6 +314,8 @@ $('sair').onclick = executar(async () => {
   $('login').hidden = false;
   $('estado').textContent = '';
   $('pedidos').replaceChildren();
+  $('vendas').replaceChildren();
+  $('comissoes').hidden = true;
   $('recebidos').replaceChildren();
   form.reset();
   limparRevisao();
@@ -259,7 +336,7 @@ const entrar = executar(async ({ credential }) => {
   $('area').hidden = $('sair').hidden = false;
   $('fornecedor').hidden = !lojas.length;
   $('avisos').hidden = !(configuracao.firebase && configuracao.vapidKey && window.Notification && navigator.serviceWorker && window.firebase?.messaging?.isSupported());
-  await Promise.all([listarDestinos(), listarMeusPedidos(), listarPedidosLoja()]);
+  await Promise.all([listarDestinos(), listarMeusPedidos(), listarPedidosLoja(), listarVendas()]);
 });
 
 async function iniciar() {

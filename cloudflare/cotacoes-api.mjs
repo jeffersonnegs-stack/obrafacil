@@ -1,4 +1,5 @@
 import { importarCatalogo } from './cotacoes-catalogo.mjs';
+import * as comissoes from './cotacoes-comissoes.mjs';
 import * as cotacoes from './cotacoes-previa.mjs';
 
 const texto = (valor, limite) => typeof valor === 'string' && valor.trim().length > 0 && valor.length <= limite;
@@ -71,6 +72,16 @@ export function criarApiCotacoes(verificarIdentidade) {
               (fornecedor != null && !texto(fornecedor, 80))) throw new TypeError();
           const pedido = await cotacoes.criarCotacao(db, conta, dados);
           return pedido ? json(pedido, 201) : json({ erro: 'Nenhum fornecedor disponível.' }, 409);
+        }
+        case 'vendas':
+          return json(await comissoes.listarVendas(db, conta));
+        case 'sinalizarVenda':
+        case 'confirmarVenda':
+        case 'receberComissao': {
+          if (!texto(codigo, 80) || !texto(fornecedor, 80)) throw new TypeError();
+          const resultado = await comissoes[acao](db, conta, dados);
+          return resultado ? json({ sucesso: true, ...resultado })
+            : json({ erro: 'Venda indisponível para esta ação.' }, 409);
         }
         case 'meusPedidos':
           return json(await cotacoes.listarCotacoesCliente(db, conta));

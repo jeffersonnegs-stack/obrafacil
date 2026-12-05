@@ -50,11 +50,14 @@ export async function listarCotacoesCliente(db, conta) {
     SELECT p.codigo, p.materiais, p.cidade, c.nome AS categoria,
       f.id AS fornecedor, f.nome AS nome_fornecedor,
       d.preco_centavos, d.frete_centavos, d.prazo_dias, d.versao,
-      d.versao > d.lida AS nao_lida
+      d.versao > d.lida AS nao_lida, v.status AS status_venda,
+      r.fornecedor IS NOT NULL AS pode_sinalizar_venda
     FROM cotacoes p
     JOIN cotacao_categorias c ON c.id = p.categoria
     JOIN cotacao_destinos d ON d.codigo = p.codigo
     JOIN cotacao_fornecedores f ON f.id = d.fornecedor
+    LEFT JOIN cotacao_vendas v ON v.codigo = d.codigo AND v.fornecedor = d.fornecedor
+    LEFT JOIN cotacao_regras_comissao r ON r.fornecedor = d.fornecedor
     WHERE p.conta = ?
     ORDER BY p.criado_em DESC, p.codigo, f.nome
   `).bind(conta).all();
