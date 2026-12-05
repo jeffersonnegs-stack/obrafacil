@@ -1,3 +1,4 @@
+import { lerCSV, validarProdutos, limiteArquivo } from './catalogo-csv.mjs';
 const $ = id => document.getElementById(id);
 const form = $('cotacao');
 const { categoria, cidade, fornecedor } = form.elements;
@@ -9,8 +10,8 @@ let configuracao;
 let codigoAparelho;
 let mensageria;
 
-async function api(acao, dados = {}) {
-  const resposta = await fetch('/api/cotacoes', {
+async function api(acao, dados = {}, caminho = '/api/cotacoes') {
+  const resposta = await fetch(caminho, {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...dados, acao }),
@@ -138,7 +139,75 @@ form.onsubmit = executar(async () => {
 });
 categoria.onchange = cidade.onchange = executar(listarDestinos);
 $('atualizar').onclick = executar(listarMeusPedidos);
-$('lojas').onchange = executar(listarPedidosLoja);
+const arquivoCatalogo = $('arquivo-catalogo');
+const estadoCatalogo = $('estado-catalogo');
+const revisaoCatalogo = $('revisao-catalogo');
+const salvarCatalogo = $('salvar-catalogo');
+let categoriasCatalogo = new Set();
+let revisao;
+let leituraCatalogo = 0;
+
+function limparRevisao() {
+  leituraCatalogo++;
+  revisao = undefined;
+  arquivoCatalogo.value = '';
+  salvarCatalogo.disabled = true;
+  estadoCatalogo.textContent = '';
+  revisaoCatalogo.replaceChildren();
+}
+
+$('lojas').onchange = executar(async () => {
+  limparRevisao();
+  await listarPedidosLoja();
+});
+
+arquivoCatalogo.onchange = async () => {
+  const arquivo = arquivoCatalogo.files[0];
+  const leitura = ++leituraCatalogo;
+  const loja = $('lojas').value;
+  revisao = undefined;
+  salvarCatalogo.disabled = true;
+  estadoCatalogo.textContent = '';
+  revisaoCatalogo.replaceChildren();
+  if (!arquivo) return;
+  try {
+    if (arquivo.size > limiteArquivo) throw new Error('O arquivo pode ter até 512 KB.');
+    const { produtos, erros } = validarProdutos(lerCSV(await arquivo.text()), categoriasCatalogo);
+    if (leitura !== leituraCatalogo) return;
+    const lista = elemento('ul', '');
+    for (const texto of erros.length ? erros : produtos.map(p => p.codigo + ' · ' + p.nome + ' · ' + p.unidade)) {
+      lista.append(elemento('li', texto));
+    }
+    revisaoCatalogo.append(lista);
+    estadoCatalogo.textContent = erros.length
+      ? 'Corrija os registros indicados antes de importar.'
+      : produtos.length + ' produto(s) para revisar antes de salvar.';
+    if (!erros.length) {
+      revisao = { fornecedor: loja, produtos };
+      salvarCatalogo.disabled = false;
+    }
+  } catch (erro) {
+    if (leitura === leituraCatalogo) estadoCatalogo.textContent = erro.message;
+  }
+};
+
+$('catalogo-importar').onsubmit = async evento => {
+  evento.preventDefault();
+  if (!revisao || revisao.fornecedor !== $('lojas').value || salvarCatalogo.disabled) return;
+  const envio = revisao;
+  const leitura = leituraCatalogo;
+  salvarCatalogo.disabled = true;
+  try {
+    const { total } = await api('importar', envio, '/api/cotacoes/catalogo');
+    if (leitura !== leituraCatalogo) return;
+    limparRevisao();
+    estadoCatalogo.textContent = total + ' produto(s) salvos no catálogo.';
+  } catch (erro) {
+    if (leitura !== leituraCatalogo) return;
+    estadoCatalogo.textContent = erro.message;
+    salvarCatalogo.disabled = false;
+  }
+};
 $('avisos').onclick = executar(async () => {
   const permissao = await Notification.requestPermission();
   if (permissao !== 'granted') throw new Error('Permita as notificações para ativar os avisos.');
@@ -172,6 +241,7 @@ $('sair').onclick = executar(async () => {
   $('pedidos').replaceChildren();
   $('recebidos').replaceChildren();
   form.reset();
+  limparRevisao();
   window.google?.accounts.id.disableAutoSelect();
 });
 
@@ -181,6 +251,8 @@ const entrar = executar(async ({ credential }) => {
   const ativa = ++sessao;
   const [categorias, lojas] = await Promise.all([api('categorias'), api('minhasLojas')]);
   if (ativa !== sessao) return;
+  categoriasCatalogo = new Set(categorias.map(item => item.id));
+  $('categorias-catalogo').textContent = 'Códigos de categoria: ' + categorias.map(item => item.nome + ' = ' + item.id).join(', ') + '.';
   categoria.replaceChildren(...categorias.map(item => new Option(item.nome, item.id)));
   $('lojas').replaceChildren(...lojas.map(item => new Option(item.nome, item.id)));
   $('login').hidden = true;

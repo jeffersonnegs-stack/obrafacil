@@ -53,7 +53,18 @@ details > form { margin-top: 14px }
 <section id="meus"><h2>Meus Pedidos <span id="contador"></span></h2>
 <button id="avisos" hidden>Ativar avisos neste aparelho</button><button id="atualizar">Atualizar pedidos</button><div id="pedidos"></div></section>
 <section id="fornecedor" hidden><h2>Painel do fornecedor</h2>
-<label>Minha loja ou fábrica<select id="lojas"></select></label><div id="recebidos"></div></section>
+<label>Minha loja ou fábrica<select id="lojas"></select></label><div id="recebidos"></div>
+<details><summary>Importar produtos</summary>
+<p>Abra o modelo no Excel e salve em CSV UTF-8. Use o mesmo código para atualizar um produto já cadastrado.</p>
+<a href="./modelo-produtos.csv" download>Baixar modelo CSV</a>
+<p id="categorias-catalogo"></p>
+<form id="catalogo-importar">
+<label>Arquivo CSV<input id="arquivo-catalogo" type="file" accept=".csv,text/csv" required></label>
+<button id="salvar-catalogo" disabled>Confirmar importação</button>
+</form>
+<p id="estado-catalogo" role="status"></p>
+<div id="revisao-catalogo"></div>
+</details></section>
 </div>
 </main>
 </body>

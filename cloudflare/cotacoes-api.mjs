@@ -1,3 +1,4 @@
+import { importarCatalogo } from './cotacoes-catalogo.mjs';
 import * as cotacoes from './cotacoes-previa.mjs';
 
 const texto = (valor, limite) => typeof valor === 'string' && valor.trim().length > 0 && valor.length <= limite;
@@ -5,11 +6,12 @@ const texto = (valor, limite) => typeof valor === 'string' && valor.trim().lengt
 export function criarApiCotacoes(verificarIdentidade) {
   return async function fetchCotacoes(request, env) {
     const url = new URL(request.url);
-    if (url.pathname !== '/api/cotacoes') return new Response(null, { status: 404 });
+    const catalogo = url.pathname === '/api/cotacoes/catalogo';
+    if (!catalogo && url.pathname !== '/api/cotacoes') return new Response(null, { status: 404 });
     const json = (dados, status = 200) => Response.json(dados, {
       status, headers: { 'Cache-Control': 'no-store' },
     });
-    if (request.method === 'GET') return json({ googleClientId: env.GOOGLE_CLIENT_ID ?? null,
+    if (!catalogo && request.method === 'GET') return json({ googleClientId: env.GOOGLE_CLIENT_ID ?? null,
       firebase: env.FIREBASE_WEB_CONFIG ?? null, vapidKey: env.FIREBASE_VAPID_KEY ?? null });
     if (request.method !== 'POST') return json({ erro: 'Método inválido.' }, 405);
     const token = request.headers.get('Authorization')?.match(/^Bearer (\S{1,4096})$/)?.[1];
@@ -29,7 +31,7 @@ export function criarApiCotacoes(verificarIdentidade) {
           const { value, done } = await leitor.read();
           if (done) break;
           tamanho += value.byteLength;
-          if (tamanho > 8192) {
+          if (tamanho > (catalogo ? 1024 * 1024 : 8192)) {
             await leitor.cancel();
             return json({ erro: 'Pedido muito grande.' }, 413);
           }
@@ -40,6 +42,11 @@ export function criarApiCotacoes(verificarIdentidade) {
       if (!dados || typeof dados !== 'object') throw new TypeError();
       const db = env.COTACOES_DB;
       const { acao, fornecedor, categoria, cidade, codigo, materiais } = dados;
+      if (catalogo) {
+        if (!texto(fornecedor, 80)) throw new TypeError();
+        const { status, dados: resultado } = await importarCatalogo(db, conta, fornecedor, dados.produtos);
+        return json(resultado, status);
+      }
       switch (acao) {
         case 'ativarAvisos': {
           if (typeof dados.token !== 'string' || !/^[\w:-]{20,4096}$/.test(dados.token)) throw new TypeError();
