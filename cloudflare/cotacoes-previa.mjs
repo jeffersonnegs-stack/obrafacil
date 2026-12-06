@@ -92,11 +92,14 @@ export async function editarCotacao(db, conta, { codigo, materiais, materiaisAnt
 export async function listarCotacoesFornecedor(db, conta, fornecedor) {
   const { results } = await db.prepare(`
     SELECT p.codigo, p.materiais, p.cidade, c.nome AS categoria,
-      d.preco_centavos, d.frete_centavos, d.prazo_dias, d.versao
+      d.preco_centavos, d.frete_centavos, d.prazo_dias, d.versao,
+      d.lajes_cotadas_centavos, d.ferragens_cotadas_centavos,
+      r.fornecedor IS NOT NULL AS discriminar_materiais
     FROM cotacao_contas_fornecedores acesso
     JOIN cotacao_destinos d ON d.fornecedor = acesso.fornecedor
     JOIN cotacoes p ON p.codigo = d.codigo
     JOIN cotacao_categorias c ON c.id = p.categoria
+    LEFT JOIN cotacao_regras_comissao r ON r.fornecedor = d.fornecedor
     WHERE acesso.conta = ? AND acesso.fornecedor = ?
     ORDER BY p.criado_em DESC, p.codigo
   `).bind(conta, fornecedor).all();
@@ -104,15 +107,22 @@ export async function listarCotacoesFornecedor(db, conta, fornecedor) {
 }
 
 export async function registrarResposta(db, conta, { codigo, fornecedor, versao,
-  precoCentavos, freteCentavos, prazoDias, materiaisCotados = null }) {
+  precoCentavos, freteCentavos, prazoDias, materiaisCotados = null,
+  lajesCentavos = null, ferragensCentavos = null }) {
   if (![versao, precoCentavos, freteCentavos, prazoDias].every(Number.isSafeInteger) ||
       versao < 0 || precoCentavos < 1 || freteCentavos < 0 || prazoDias < 0) {
     throw new TypeError('Resposta inválida.');
   }
+  if ((lajesCentavos !== null || ferragensCentavos !== null) &&
+      (![lajesCentavos, ferragensCentavos, freteCentavos].every(v => Number.isSafeInteger(v) && v >= 0 && v <= 1000000000)
+        || lajesCentavos + ferragensCentavos !== precoCentavos)) {
+    throw new TypeError('Valores dos materiais inválidos.');
+  }
 
   return db.prepare(`
     UPDATE cotacao_destinos
-    SET preco_centavos = ?, frete_centavos = ?, prazo_dias = ?, versao = versao + 1
+    SET preco_centavos = ?, frete_centavos = ?, prazo_dias = ?,
+      lajes_cotadas_centavos = ?, ferragens_cotadas_centavos = ?, versao = versao + 1
     WHERE codigo = ? AND fornecedor = ? AND versao = ?
       AND (? IS NULL OR EXISTS (
         SELECT 1 FROM cotacoes p WHERE p.codigo = cotacao_destinos.codigo AND p.materiais = ?
@@ -121,7 +131,7 @@ export async function registrarResposta(db, conta, { codigo, fornecedor, versao,
         SELECT 1 FROM cotacao_contas_fornecedores WHERE conta = ? AND fornecedor = ?
       )
     RETURNING versao
-  `).bind(precoCentavos, freteCentavos, prazoDias, codigo, fornecedor, versao,
+  `).bind(precoCentavos, freteCentavos, prazoDias, lajesCentavos, ferragensCentavos, codigo, fornecedor, versao,
     materiaisCotados, materiaisCotados, conta, fornecedor).first();
 }
 

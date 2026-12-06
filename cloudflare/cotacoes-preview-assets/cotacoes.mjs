@@ -258,13 +258,13 @@ async function listarMeusPedidos() {
     }
     if (item.status_venda) {
       resposta.append(elemento('p', rotuloVenda[item.status_venda]));
-    } else if (item.pode_sinalizar_venda) {
+    } else if (item.pode_sinalizar_venda && item.versao) {
       const fechar = elemento('button', 'Fechei com a loja');
       fechar.type = 'button';
       fechar.onclick = executar(async () => {
         fechar.disabled = true;
         try {
-          await api('sinalizarVenda', { codigo: item.codigo, fornecedor: item.fornecedor });
+          await api('sinalizarVenda', { codigo: item.codigo, fornecedor: item.fornecedor, versao: item.versao });
           await Promise.all([listarMeusPedidos(), listarVendas()]);
         } finally {
           fechar.disabled = false;
@@ -300,6 +300,10 @@ async function listarVendas() {
     card.append(elemento('p', rotuloVenda[venda.status]));
     if (venda.status === 'sinalizada') {
       const formulario = document.createElement('form');
+      const discriminada = venda.lajes_centavos != null && venda.ferragens_centavos != null;
+      if (!discriminada) {
+        card.append(elemento('p', 'Orçamento anterior à separação de materiais. Informe os valores de lajes e ferragens para confirmar.'));
+      }
       for (const [nome, rotulo] of [
         ['lajes', 'Lajes (R$) · ' + venda.regra_lajes / 100 + '%'],
         ['ferragens', 'Ferragens (R$) · ' + venda.regra_ferragens / 100 + '%'],
@@ -308,7 +312,8 @@ async function listarVendas() {
         const label = elemento('label', rotulo);
         const input = document.createElement('input');
         Object.assign(input, { name: nome, type: 'text', inputMode: 'decimal',
-          value: '0,00', maxLength: 18, required: true });
+          value: decimais.format((venda[nome + '_centavos'] ?? 0) / 100),
+          readOnly: discriminada, maxLength: 18, required: true });
         label.append(input);
         formulario.append(label);
       }
@@ -352,8 +357,12 @@ async function listarPedidosLoja() {
     materiais.className = 'materiais-cotados';
     bloco.append(elemento('h3', item.categoria + ' · ' + item.codigo), elemento('p', item.cidade), materiais);
     const resposta = document.createElement('form');
+    const camposMateriais = item.discriminar_materiais ? [
+      ['lajes', 'Lajes (R$)', item.lajes_cotadas_centavos],
+      ['ferragens', 'Ferragens (R$)', item.ferragens_cotadas_centavos],
+    ] : [['preco', 'Materiais (R$)', item.preco_centavos]];
     for (const [nome, titulo, valor] of [
-      ['preco', 'Materiais (R$)', item.preco_centavos],
+      ...camposMateriais,
       ['frete', 'Frete (R$)', item.frete_centavos],
       ['prazo', 'Prazo em dias', item.prazo_dias],
     ]) {
@@ -364,23 +373,25 @@ async function listarPedidosLoja() {
         Object.assign(campo, { type: 'number', min: '0', step: '1', value: valor ?? '' });
       } else {
         Object.assign(campo, { type: 'text', inputMode: 'decimal', maxLength: 18,
-          value: valor == null ? '' : decimais.format(valor / 100) });
+          value: valor == null && !['lajes', 'ferragens'].includes(nome) ? '' : decimais.format((valor ?? 0) / 100) });
       }
       rotulo.append(campo);
       resposta.append(rotulo);
     }
     resposta.append(elemento('button', item.versao ? 'Atualizar orçamento' : 'Enviar orçamento'));
     resposta.onsubmit = executar(async () => {
-      const { preco, frete, prazo } = resposta.elements;
-      const precoCentavos = lerCentavos(preco);
+      const { preco, frete, prazo, lajes, ferragens } = resposta.elements;
+      const lajesCentavos = lajes ? lerCentavos(lajes) : null;
+      const ferragensCentavos = ferragens ? lerCentavos(ferragens) : null;
+      const precoCentavos = preco ? lerCentavos(preco) : lajesCentavos + ferragensCentavos;
       if (!precoCentavos) {
-        preco.focus();
+        (preco ?? lajes).focus();
         throw new Error('Informe um valor de materiais maior que zero.');
       }
       await api('responder', {
         codigo: item.codigo, fornecedor: loja, versao: item.versao,
         materiaisCotados: item.materiais,
-        precoCentavos, freteCentavos: lerCentavos(frete), prazoDias: prazo.valueAsNumber,
+        precoCentavos, lajesCentavos, ferragensCentavos, freteCentavos: lerCentavos(frete), prazoDias: prazo.valueAsNumber,
       });
       $('estado').textContent = 'Orçamento registrado.';
       await listarPedidosLoja();

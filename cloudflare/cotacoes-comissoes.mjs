@@ -5,15 +5,18 @@ const gestor = `
   )
 `;
 
-export async function sinalizarVenda(db, conta, { codigo, fornecedor }) {
+export async function sinalizarVenda(db, conta, { codigo, fornecedor, versao = null }) {
+  if (versao !== null && (!Number.isSafeInteger(versao) || versao < 1)) throw new TypeError('Versão inválida.');
   const { meta } = await db.prepare(`
-    INSERT INTO cotacao_vendas (codigo, fornecedor)
-    SELECT d.codigo, d.fornecedor FROM cotacao_destinos d
+    INSERT INTO cotacao_vendas (codigo, fornecedor, lajes_centavos, ferragens_centavos, frete_centavos)
+    SELECT d.codigo, d.fornecedor, d.lajes_cotadas_centavos, d.ferragens_cotadas_centavos, d.frete_centavos
+    FROM cotacao_destinos d
     JOIN cotacoes p ON p.codigo = d.codigo
     JOIN cotacao_regras_comissao r ON r.fornecedor = d.fornecedor
-    WHERE d.codigo = ? AND d.fornecedor = ? AND p.conta = ?
+    WHERE d.codigo = ? AND d.fornecedor = ? AND p.conta = ? AND d.versao > 0
+      AND (? IS NULL OR d.versao = ?)
     ON CONFLICT (codigo, fornecedor) DO NOTHING
-  `).bind(codigo, fornecedor, conta).run();
+  `).bind(codigo, fornecedor, conta, versao, versao).run();
   if (meta.changes) return true;
   return Boolean(await db.prepare(`
     SELECT 1 FROM cotacao_vendas v JOIN cotacoes p ON p.codigo = v.codigo
@@ -52,6 +55,8 @@ export async function confirmarVenda(db, conta, dados) {
     FROM cotacao_regras_comissao r
     WHERE cotacao_vendas.codigo = ?4 AND cotacao_vendas.fornecedor = ?5 AND r.fornecedor = ?5
       AND status = 'sinalizada'
+      AND (cotacao_vendas.lajes_centavos IS NULL OR
+        (cotacao_vendas.lajes_centavos = ?1 AND cotacao_vendas.ferragens_centavos = ?2 AND cotacao_vendas.frete_centavos = ?3))
       AND EXISTS (SELECT 1 FROM cotacao_gestores_venda WHERE conta = ?6 AND fornecedor = ?5)
     RETURNING comissao_centavos, status
   `).bind(lajes, ferragens, frete, codigo, fornecedor, conta).first();
