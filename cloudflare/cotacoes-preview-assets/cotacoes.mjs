@@ -427,6 +427,13 @@ async function listarVendas() {
 
 $('atualizar-vendas').onclick = executar(listarVendas);
 
+function chaveRascunho(loja, item) {
+  // O identificador só separa rascunhos locais. A API valida a conta e o acesso à loja.
+  const payload = token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/');
+  const { sub } = JSON.parse(atob(payload));
+  return 'orcamento:' + JSON.stringify([sub, loja, item.codigo, item.revisao_itens, item.versao]);
+}
+
 async function listarPedidosLoja() {
   const ativa = sessao;
   const loja = $('lojas').value;
@@ -461,23 +468,62 @@ async function listarPedidosLoja() {
       rotulo.append(campo);
       resposta.append(rotulo);
     }
-    resposta.append(elemento('button', item.versao ? 'Atualizar orçamento' : 'Enviar orçamento'));
-    resposta.onsubmit = executar(async () => {
-      const { preco, frete, prazo } = resposta.elements;
-      const precosItens = itens.length ? itens.map((_, i) => lerCentavos(resposta.elements['item-' + i])) : null;
-      const precoCentavos = preco ? lerCentavos(preco) : precosItens.reduce((total, valor) => total + valor, 0);
-      if (!precoCentavos) {
-        (preco ?? resposta.elements['item-0']).focus();
-        throw new Error('Informe um valor de materiais maior que zero.');
+    const enviar = elemento('button', item.versao ? 'Atualizar orçamento' : 'Enviar orçamento');
+    const mensagem = elemento('p', '');
+    mensagem.setAttribute('role', 'status');
+    const campos = [...resposta.querySelectorAll('input')];
+    let chave;
+    try {
+      chave = chaveRascunho(loja, item);
+      const rascunho = JSON.parse(sessionStorage.getItem(chave));
+      if (rascunho) {
+        for (const campo of campos) campo.value = rascunho[campo.name] ?? campo.value;
       }
-      await api('responder', {
-        codigo: item.codigo, fornecedor: loja, versao: item.versao,
-        materiaisCotados: item.lote ? null : item.materiais, revisaoItens: item.revisao_itens,
-        precoCentavos, precosItens, freteCentavos: lerCentavos(frete), prazoDias: prazo.valueAsNumber,
-      });
-      $('estado').textContent = 'Orçamento registrado.';
-      await listarPedidosLoja();
+    } catch { /* O envio continua disponível quando o navegador bloqueia armazenamento. */ }
+
+    resposta.addEventListener('input', () => {
+      mensagem.textContent = '';
+      if (!chave) return;
+      try {
+        const valores = Object.fromEntries(campos.map(campo => [campo.name, campo.value]));
+        sessionStorage.setItem(chave, JSON.stringify(valores));
+      } catch { /* O formulário mantém os valores enquanto estiver aberto. */ }
     });
+    resposta.addEventListener('invalid', () => {
+      mensagem.textContent = 'Confira o campo destacado. Informe 0 para frete grátis.';
+    }, true);
+    resposta.append(enviar, mensagem);
+    resposta.onsubmit = async evento => {
+      evento.preventDefault();
+      if (enviar.disabled) return;
+      enviar.disabled = true;
+      mensagem.textContent = 'Enviando orçamento…';
+      try {
+        const { preco, frete, prazo } = resposta.elements;
+        const precosItens = itens.length ? itens.map((_, i) => lerCentavos(resposta.elements['item-' + i])) : null;
+        const precoCentavos = preco ? lerCentavos(preco) : precosItens.reduce((total, valor) => total + valor, 0);
+        if (!precoCentavos) {
+          (preco ?? resposta.elements['item-0']).focus();
+          throw new Error('Informe um valor de materiais maior que zero.');
+        }
+        const resultado = await api('responder', {
+          codigo: item.codigo, fornecedor: loja, versao: item.versao,
+          materiaisCotados: item.lote ? null : item.materiais, revisaoItens: item.revisao_itens,
+          precoCentavos, precosItens, freteCentavos: lerCentavos(frete), prazoDias: prazo.valueAsNumber,
+        });
+        if (chave) {
+          try { sessionStorage.removeItem(chave); } catch { /* O orçamento já foi gravado. */ }
+        }
+        item.versao = resultado.versao;
+        try { chave = chaveRascunho(loja, item); } catch { chave = undefined; }
+        enviar.textContent = 'Atualizar orçamento';
+        mensagem.textContent = 'Orçamento registrado.';
+      } catch (erro) {
+        mensagem.textContent = erro.message || 'Falha ao enviar. Tente novamente.';
+      } finally {
+        enviar.disabled = false;
+      }
+    };
     bloco.append(resposta);
     return bloco;
   }));
