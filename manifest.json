@@ -1,9 +1,9 @@
 {
-  "name": "ObraFácil",
-  "short_name": "ObraFácil",
+  "name": "ObraFácil — Prévia",
+  "short_name": "ObraFácil Prévia",
   "description": "Conectando clientes a profissionais de obras em Itapetininga",
-  "start_url": "https://jeffersonnegs-stack.github.io/obrafacil/index.html",
-  "scope": "https://jeffersonnegs-stack.github.io/obrafacil/",
+  "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#0b1f33",
@@ -30,12 +30,12 @@
   "shortcuts": [
     {
       "name": "Sou Profissional",
-      "url": "https://jeffersonnegs-stack.github.io/obrafacil/index.html#profissional",
+      "url": "./index.html#profissional",
       "description": "Acessar área do profissional"
     },
     {
       "name": "Preciso de uma obra",
-      "url": "https://jeffersonnegs-stack.github.io/obrafacil/index.html#cliente",
+      "url": "./index.html#cliente",
       "description": "Solicitar orçamento"
     }
   ]
