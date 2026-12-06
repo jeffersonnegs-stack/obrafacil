@@ -7,7 +7,7 @@ const gestor = `
   )
 `;
 
-export async function sinalizarVenda(db, conta, { codigo, fornecedor, versao = null }) {
+export async function sinalizarVenda(db, conta, { codigo, fornecedor, versao = null }, fluxo = 1) {
   if (versao !== null && (!Number.isSafeInteger(versao) || versao < 1)) throw new TypeError('Versão inválida.');
   const { meta } = await db.prepare(`
     INSERT INTO cotacao_vendas (codigo, fornecedor, lajes_centavos, ferragens_centavos, frete_centavos, itens_vendidos_json, fluxo_cobranca)
@@ -26,14 +26,14 @@ export async function sinalizarVenda(db, conta, { codigo, fornecedor, versao = n
           FROM json_each(${itensDoDestino}) i JOIN json_each(d.precos_itens_json) preco ON preco.key = i.key
           ORDER BY i.key
         )
-      ) END, 1
+      ) END, ?
     FROM cotacao_destinos d
     JOIN cotacoes p ON p.codigo = d.codigo
     JOIN cotacao_regras_comissao r ON r.fornecedor = d.fornecedor
     WHERE d.codigo = ? AND d.fornecedor = ? AND p.conta = ? AND d.versao > 0
       AND (? IS NULL OR d.versao = ?)
     ON CONFLICT (codigo, fornecedor) DO NOTHING
-  `).bind(codigo, fornecedor, conta, versao, versao).run();
+  `).bind(fluxo, codigo, fornecedor, conta, versao, versao).run();
   if (meta.changes) return true;
   return Boolean(await db.prepare(`
     SELECT 1 FROM cotacao_vendas v JOIN cotacoes p ON p.codigo = v.codigo

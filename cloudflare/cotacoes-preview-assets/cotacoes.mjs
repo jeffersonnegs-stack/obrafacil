@@ -428,6 +428,8 @@ const rotuloVenda = {
 
 const formasPagamento = { pix: 'Pix simulado', link: 'Link simulado', entrega: 'Pagamento na entrega' };
 
+const formasReais = { entrega: 'Pagamento na entrega', link: 'Link de pagamento da loja' };
+
 function exibirPagamento(item) {
   if (item.encerramento) return [elemento('p', item.encerramento === 'devolvida' ? 'Devolução registrada' : 'Compra cancelada')];
   const estado = item.entregue_em ? 'Entregue' : item.pago_em
@@ -436,15 +438,26 @@ function exibirPagamento(item) {
   if (item.preco_centavos != null) detalhes.push(elemento('p',
     'Total da compra · ' + moeda.format((item.preco_centavos + item.frete_centavos) / 100)));
   if (item.forma_pagamento && !item.pago_em) {
-    detalhes.push(elemento('p', formasPagamento[item.forma_pagamento]));
-    if (item.instrucao_pagamento) detalhes.push(elemento('p', item.instrucao_pagamento));
+    const real = item.fluxo_cobranca === 2;
+    detalhes.push(elemento('p', (real ? formasReais : formasPagamento)[item.forma_pagamento]));
+    if (real && item.forma_pagamento === 'link' && URL.parse(item.instrucao_pagamento)?.protocol === 'https:') {
+      const link = elemento('a', 'Abrir pagamento da loja');
+      link.href = item.instrucao_pagamento;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      detalhes.push(link);
+    } else if (!real && item.instrucao_pagamento) {
+      detalhes.push(elemento('p', item.instrucao_pagamento));
+    }
   }
   return detalhes;
 }
 
-function controlesSimulacao(item, fornecedor) {
+function controlesCobranca(item, fornecedor) {
   const area = elemento('div', '');
-  area.append(elemento('p', 'Simulação. Nenhum valor será cobrado ou devolvido.'));
+  const real = item.fluxo_cobranca === 2;
+  area.append(elemento('p', real ? 'A loja recebe o pagamento e confirma o recebimento neste painel.'
+    : 'Simulação. Nenhum valor será cobrado ou devolvido.'));
   const dados = { codigo: item.codigo, fornecedor };
   function acao(rotulo, executarAcao) {
     const botao = elemento('button', rotulo);
@@ -458,22 +471,40 @@ function controlesSimulacao(item, fornecedor) {
   }
   if (!item.pago_em) {
     const escolha = elemento('select', '');
-    for (const [forma, titulo] of Object.entries(formasPagamento)) escolha.add(new Option(titulo, forma));
-    escolha.value = item.forma_pagamento ?? 'pix';
+    for (const [forma, titulo] of Object.entries(real ? formasReais : formasPagamento)) escolha.add(new Option(titulo, forma));
+    escolha.value = item.forma_pagamento ?? (real ? 'entrega' : 'pix');
     const label = elemento('label', 'Forma de pagamento');
     label.append(escolha);
-    area.append(label, acao('Publicar cobrança simulada', () => {
+    area.append(label);
+    const link = elemento('input', '');
+    if (real) {
+      const campo = elemento('label', 'URL do pagamento');
+      link.type = 'url';
+      link.maxLength = 2048;
+      link.value = item.instrucao_pagamento ?? '';
+      campo.append(link);
+      area.append(campo);
+      escolha.onchange = () => { campo.hidden = escolha.value !== 'link'; };
+      escolha.onchange();
+    }
+    area.append(acao(real ? 'Publicar forma de pagamento' : 'Publicar cobrança simulada', () => {
       const forma = escolha.value;
       const identificador = item.codigo.replace(/[^a-z0-9-]/gi, '').slice(0, 55);
       const instrucao = forma === 'pix' ? 'SIMULADO-' + identificador :
-        forma === 'link' ? 'https://example.com/pagamento/' + identificador : '';
+        forma === 'link' ? (real ? link.value : 'https://example.com/pagamento/' + identificador) : '';
       return api('registrarCobranca', { ...dados, forma, instrucao });
     }));
     if (item.forma_pagamento) area.append(
-      acao('Confirmar pagamento simulado', () => api('confirmarPagamento', dados)));
-    area.append(acao('Cancelar pedido simulado', () => api('encerrarCobranca', { ...dados, motivo: 'cancelada' })));
+      acao(real ? 'Confirmar pagamento recebido' : 'Confirmar pagamento simulado', () => {
+        if (real && !window.confirm('Você já conferiu o recebimento do pagamento desta compra?')) return;
+        return api('confirmarPagamento', dados);
+      }));
+    area.append(acao(real ? 'Cancelar pedido' : 'Cancelar pedido simulado', () => api('encerrarCobranca', { ...dados, motivo: 'cancelada' })));
   } else {
-    area.append(acao('Registrar devolução integral simulada', () => api('encerrarCobranca', { ...dados, motivo: 'devolvida' })));
+    area.append(acao(real ? 'Registrar devolução integral já realizada' : 'Registrar devolução integral simulada', () => {
+      if (real && !window.confirm('A loja já devolveu o valor integral ao cliente?')) return;
+      return api('encerrarCobranca', { ...dados, motivo: 'devolvida' });
+    }));
   }
   return area;
 }
@@ -603,7 +634,7 @@ async function listarPedidosLoja() {
       ' · frete ' + moeda.format(item.frete_centavos / 100) + ' · ' + item.prazo_dias + ' dia(s)'));
     if (item.fluxo_cobranca) {
       card.append(...exibirPagamento(item));
-      if (!item.encerramento) card.append(controlesSimulacao(item, loja));
+      if (!item.encerramento) card.append(controlesCobranca(item, loja));
     } else card.append(elemento('p', status));
     return card;
   }) : [elemento('p', 'Nenhuma venda registrada para esta loja.')]));

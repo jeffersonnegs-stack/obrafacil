@@ -5,6 +5,11 @@ import * as cotacoes from './cotacoes-previa.mjs';
 
 const texto = (valor, limite) => typeof valor === 'string' && valor.trim().length > 0 && valor.length <= limite;
 
+function modoCobranca(env, fornecedor) {
+  if (env.COTACOES_COBRANCA_MODO === 'simulado') return 1;
+  return env.COTACOES_COBRANCA_FORNECEDOR && fornecedor === env.COTACOES_COBRANCA_FORNECEDOR ? 2 : 0;
+}
+
 export function criarApiCotacoes(verificarIdentidade) {
   return async function fetchCotacoes(request, env) {
     const url = new URL(request.url);
@@ -110,7 +115,10 @@ export function criarApiCotacoes(verificarIdentidade) {
         case 'confirmarPagamento':
         case 'encerrarCobranca': {
           if (!texto(codigo, 80) || !texto(fornecedor, 80)) throw new TypeError();
-          const registro = await cobranca[acao](db, conta, dados);
+          const registro = await cobranca[acao](db, conta, dados, {
+            fluxo: modoCobranca(env, fornecedor),
+            origens: (env.COTACOES_PAGAMENTO_ORIGENS ?? '').split(',').map(origem => origem.trim()),
+          });
           return registro ? json(registro) : json({ erro: 'Ação indisponível para este pedido.' }, 409);
         }
         case 'vendas':
@@ -120,7 +128,7 @@ export function criarApiCotacoes(verificarIdentidade) {
         case 'receberComissao':
         case 'confirmarEntrega': {
           if (!texto(codigo, 80) || !texto(fornecedor, 80)) throw new TypeError();
-          const resultado = await comissoes[acao](db, conta, dados);
+          const resultado = await comissoes[acao](db, conta, dados, modoCobranca(env, fornecedor));
           return resultado ? json({ sucesso: true, ...resultado })
             : json({ erro: 'Venda indisponível para esta ação.' }, 409);
         }
