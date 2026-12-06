@@ -8,8 +8,23 @@ const gestor = `
 export async function sinalizarVenda(db, conta, { codigo, fornecedor, versao = null }) {
   if (versao !== null && (!Number.isSafeInteger(versao) || versao < 1)) throw new TypeError('Versão inválida.');
   const { meta } = await db.prepare(`
-    INSERT INTO cotacao_vendas (codigo, fornecedor, lajes_centavos, ferragens_centavos, frete_centavos)
-    SELECT d.codigo, d.fornecedor, d.lajes_cotadas_centavos, d.ferragens_cotadas_centavos, d.frete_centavos
+    INSERT INTO cotacao_vendas (codigo, fornecedor, lajes_centavos, ferragens_centavos, frete_centavos, itens_vendidos_json)
+    SELECT d.codigo, d.fornecedor, d.lajes_cotadas_centavos, d.ferragens_cotadas_centavos, d.frete_centavos,
+      CASE WHEN d.precos_itens_json IS NOT NULL THEN (
+        SELECT json_group_array(json_object('produto', produto, 'preco', preco, 'taxa', taxa))
+        FROM (
+          SELECT i.value ->> '$.produto' AS produto, preco.value AS preco,
+            COALESCE((SELECT cp.comissao_bps FROM cotacao_produtos cp
+              WHERE cp.fornecedor = d.fornecedor AND cp.categoria = p.categoria
+                AND cp.nome = i.value ->> '$.produto' AND cp.unidade = i.value ->> '$.unidade'
+                AND cp.variacao = COALESCE(i.value ->> '$.variacao', '')
+                AND cp.comissao_bps IS NOT NULL
+              ORDER BY cp.codigo LIMIT 1),
+              CASE p.categoria WHEN 'lajes' THEN r.lajes_bps WHEN 'ferragens' THEN r.ferragens_bps ELSE 0 END) AS taxa
+          FROM json_each(p.itens_json) i JOIN json_each(d.precos_itens_json) preco ON preco.key = i.key
+          ORDER BY i.key
+        )
+      ) END
     FROM cotacao_destinos d
     JOIN cotacoes p ON p.codigo = d.codigo
     JOIN cotacao_regras_comissao r ON r.fornecedor = d.fornecedor
@@ -43,6 +58,17 @@ export async function listarVendas(db, conta) {
 
 export async function confirmarVenda(db, conta, dados) {
   const { codigo, fornecedor, lajes, ferragens, frete } = dados;
+  if ([lajes, ferragens, frete].every(v => v === undefined)) {
+    return db.prepare(`
+      UPDATE cotacao_vendas SET status = 'confirmada',
+        comissao_centavos = (SELECT SUM(CAST(((value ->> '$.preco') * (value ->> '$.taxa') + 5000) / 10000 AS INTEGER))
+          FROM json_each(itens_vendidos_json)),
+        confirmada_em = CURRENT_TIMESTAMP
+      WHERE codigo = ? AND fornecedor = ? AND status = 'sinalizada' AND itens_vendidos_json IS NOT NULL
+        AND ${gestor}
+      RETURNING comissao_centavos, status
+    `).bind(codigo, fornecedor, conta).first();
+  }
   if (![lajes, ferragens, frete].every(v => Number.isSafeInteger(v) && v >= 0 && v <= 1000000000)
       || lajes + ferragens === 0) throw new TypeError('Valores inválidos.');
   return db.prepare(`
@@ -55,6 +81,7 @@ export async function confirmarVenda(db, conta, dados) {
     FROM cotacao_regras_comissao r
     WHERE cotacao_vendas.codigo = ?4 AND cotacao_vendas.fornecedor = ?5 AND r.fornecedor = ?5
       AND status = 'sinalizada'
+      AND cotacao_vendas.itens_vendidos_json IS NULL
       AND (cotacao_vendas.lajes_centavos IS NULL OR
         (cotacao_vendas.lajes_centavos = ?1 AND cotacao_vendas.ferragens_centavos = ?2 AND cotacao_vendas.frete_centavos = ?3))
       AND EXISTS (SELECT 1 FROM cotacao_gestores_venda WHERE conta = ?6 AND fornecedor = ?5)

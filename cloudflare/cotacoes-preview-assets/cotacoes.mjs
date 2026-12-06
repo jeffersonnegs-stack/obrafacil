@@ -30,6 +30,7 @@ let codigoAparelho;
 let mensageria;
 const itensCotacao = [];
 let indiceEdicao = -1;
+let variacaoCatalogo;
 let consultaProduto = 0;
 let atrasoBusca;
 const produto = $('produto');
@@ -109,6 +110,7 @@ function agendarBusca() {
         unidade.value = item.unidade;
         unidade.readOnly = true;
         medidas.value = item.variacao;
+        variacaoCatalogo = item.variacao;
         sugestoes.replaceChildren();
         quantidade.focus();
       };
@@ -124,6 +126,7 @@ produto.oninput = () => {
     medidas.value = '';
   }
   unidade.readOnly = false;
+  variacaoCatalogo = undefined;
   agendarBusca();
 };
 produto.onkeydown = evento => {
@@ -140,6 +143,7 @@ produto.onkeydown = evento => {
 
 function limparEditor() {
   indiceEdicao = -1;
+  variacaoCatalogo = undefined;
   consultaProduto++;
   for (const campo of [produto, quantidade, unidade, medidas]) campo.value = '';
   unidade.readOnly = false;
@@ -162,6 +166,7 @@ function mostrarItens() {
       quantidade.value = item.quantidade;
       unidade.value = item.unidade;
       unidade.readOnly = item.unidadeCatalogo;
+      variacaoCatalogo = item.variacao;
       medidas.value = item.medidas;
       $('adicionar-item').textContent = 'Salvar item';
       $('cancelar-item').hidden = false;
@@ -183,6 +188,12 @@ function descreverItem(item) {
     (item.medidas ? ' · ' + item.medidas : '');
 }
 
+function descreverCotacao(itens, observacao) {
+  const linhas = itens.map(descreverItem);
+  if (observacao) linhas.push('Observação: ' + observacao);
+  return linhas.join('\n');
+}
+
 $('cancelar-item').onclick = limparEditor;
 $('adicionar-item').onclick = executar(() => {
   if (!produto.value.trim()) { produto.focus(); throw new Error('Informe o nome do produto.'); }
@@ -191,7 +202,8 @@ $('adicionar-item').onclick = executar(() => {
     throw new Error('Informe uma quantidade válida.');
   }
   const item = { produto: produto.value.trim(), quantidade: quantidade.valueAsNumber,
-    unidade: unidade.value.trim(), medidas: medidas.value.trim(), unidadeCatalogo: unidade.readOnly };
+    unidade: unidade.value.trim(), medidas: medidas.value.trim(), unidadeCatalogo: unidade.readOnly,
+    variacao: variacaoCatalogo };
   if (indiceEdicao < 0) itensCotacao.push(item);
   else itensCotacao[indiceEdicao] = item;
   limparEditor();
@@ -219,14 +231,39 @@ async function listarMeusPedidos() {
         const campo = elemento('textarea', '');
         Object.assign(campo, { value: item.materiais, maxLength: 1000, required: true });
         const salvar = elemento('button', 'Salvar correção');
+        const itens = JSON.parse(item.itens_json ?? '[]');
+        const entradas = itens.map(produto => {
+          const linha = elemento('fieldset', '');
+          linha.append(elemento('legend', produto.produto));
+          const quantidade = elemento('input', '');
+          Object.assign(quantidade, { type: 'number', step: 'any', min: '0.001',
+            required: true, value: produto.quantidade });
+          const medidas = elemento('input', '');
+          Object.assign(medidas, { value: produto.medidas, maxLength: 120 });
+          const qtdRotulo = elemento('label', 'Quantidade' + (produto.unidade ? ' (' + produto.unidade + ')' : ''));
+          qtdRotulo.append(quantidade);
+          const medidasRotulo = elemento('label', 'Medidas ou detalhes');
+          medidasRotulo.append(medidas);
+          linha.append(qtdRotulo, medidasRotulo);
+          formulario.append(linha);
+          return { quantidade, medidas };
+        });
+        if (itens.length) {
+          rotulo.textContent = 'Observação (opcional)';
+          campo.value = item.materiais.split('\n').slice(itens.length).join('\n').replace(/^Observação: /, '');
+          campo.required = false;
+          campo.maxLength = 300;
+        }
         rotulo.append(campo);
         formulario.append(rotulo, salvar);
         formulario.onsubmit = executar(async () => {
           salvar.disabled = true;
           try {
-            await api('editarCotacao', {
-              codigo: item.codigo, materiais: campo.value, materiaisAnteriores: item.materiais,
-            });
+            const revisados = itens.map((produto, i) => ({ ...produto,
+              quantidade: entradas[i].quantidade.valueAsNumber, medidas: entradas[i].medidas.value.trim() }));
+            const materiais = revisados.length ? descreverCotacao(revisados, campo.value.trim()) : campo.value;
+            await api('editarCotacao', { codigo: item.codigo, materiais, materiaisAnteriores: item.materiais,
+              itens: revisados.length ? revisados : null });
             await listarMeusPedidos();
             $('estado').textContent = 'Cotação corrigida.';
           } finally {
@@ -243,6 +280,12 @@ async function listarMeusPedidos() {
     resposta.append(elemento('p', item.versao
       ? 'Materiais ' + moeda.format(item.preco_centavos / 100) + ' · frete ' + moeda.format(item.frete_centavos / 100) + ' · ' + item.prazo_dias + ' dia(s)'
       : 'Aguardando resposta'));
+    if (item.precos_itens_json && item.itens_json) {
+      const precos = JSON.parse(item.precos_itens_json);
+      for (const [i, produto] of JSON.parse(item.itens_json).entries()) {
+        resposta.append(elemento('p', produto.produto + ' · ' + moeda.format(precos[i] / 100)));
+      }
+    }
     if (item.nao_lida) {
       novas++;
       resposta.classList.add('novo');
@@ -298,7 +341,26 @@ async function listarVendas() {
     const dados = { codigo: venda.codigo, fornecedor: venda.fornecedor };
     card.append(elemento('h3', venda.nome_fornecedor), elemento('p', venda.materiais + ' · ' + venda.cidade));
     card.append(elemento('p', rotuloVenda[venda.status]));
-    if (venda.status === 'sinalizada') {
+    if (venda.status === 'sinalizada' && venda.itens_vendidos_json) {
+      const itens = JSON.parse(venda.itens_vendidos_json);
+      for (const item of itens) {
+        card.append(elemento('p', item.produto + ' · ' + moeda.format(item.preco / 100) + ' · ' + item.taxa / 100 + '%'));
+      }
+      card.append(elemento('p', 'Frete · ' + moeda.format(venda.frete_centavos / 100)));
+      const comissao = itens.reduce((total, item) => total + Math.floor((item.preco * item.taxa + 5000) / 10000), 0);
+      card.append(elemento('p', 'Comissão prevista · ' + moeda.format(comissao / 100)));
+      const confirmar = elemento('button', 'Confirmar venda');
+      confirmar.onclick = executar(async () => {
+        confirmar.disabled = true;
+        try {
+          await api('confirmarVenda', dados);
+          await Promise.all([listarVendas(), listarMeusPedidos()]);
+        } finally {
+          confirmar.disabled = false;
+        }
+      });
+      card.append(confirmar);
+    } else if (venda.status === 'sinalizada') {
       const formulario = document.createElement('form');
       const discriminada = venda.lajes_centavos != null && venda.ferragens_centavos != null;
       if (!discriminada) {
@@ -357,10 +419,11 @@ async function listarPedidosLoja() {
     materiais.className = 'materiais-cotados';
     bloco.append(elemento('h3', item.categoria + ' · ' + item.codigo), elemento('p', item.cidade), materiais);
     const resposta = document.createElement('form');
-    const camposMateriais = item.discriminar_materiais ? [
-      ['lajes', 'Lajes (R$)', item.lajes_cotadas_centavos],
-      ['ferragens', 'Ferragens (R$)', item.ferragens_cotadas_centavos],
-    ] : [['preco', 'Materiais (R$)', item.preco_centavos]];
+    const itens = JSON.parse(item.itens_json ?? '[]');
+    const precos = JSON.parse(item.precos_itens_json ?? '[]');
+    const camposMateriais = itens.length
+      ? itens.map((produto, indice) => ['item-' + indice, descreverItem(produto) + ' · Valor total (R$)', precos[indice]])
+      : [['preco', 'Materiais (R$)', item.preco_centavos]];
     for (const [nome, titulo, valor] of [
       ...camposMateriais,
       ['frete', 'Frete (R$)', item.frete_centavos],
@@ -373,25 +436,24 @@ async function listarPedidosLoja() {
         Object.assign(campo, { type: 'number', min: '0', step: '1', value: valor ?? '' });
       } else {
         Object.assign(campo, { type: 'text', inputMode: 'decimal', maxLength: 18,
-          value: valor == null && !['lajes', 'ferragens'].includes(nome) ? '' : decimais.format((valor ?? 0) / 100) });
+          value: valor == null ? '' : decimais.format(valor / 100) });
       }
       rotulo.append(campo);
       resposta.append(rotulo);
     }
     resposta.append(elemento('button', item.versao ? 'Atualizar orçamento' : 'Enviar orçamento'));
     resposta.onsubmit = executar(async () => {
-      const { preco, frete, prazo, lajes, ferragens } = resposta.elements;
-      const lajesCentavos = lajes ? lerCentavos(lajes) : null;
-      const ferragensCentavos = ferragens ? lerCentavos(ferragens) : null;
-      const precoCentavos = preco ? lerCentavos(preco) : lajesCentavos + ferragensCentavos;
+      const { preco, frete, prazo } = resposta.elements;
+      const precosItens = itens.length ? itens.map((_, i) => lerCentavos(resposta.elements['item-' + i])) : null;
+      const precoCentavos = preco ? lerCentavos(preco) : precosItens.reduce((total, valor) => total + valor, 0);
       if (!precoCentavos) {
-        (preco ?? lajes).focus();
+        (preco ?? resposta.elements['item-0']).focus();
         throw new Error('Informe um valor de materiais maior que zero.');
       }
       await api('responder', {
         codigo: item.codigo, fornecedor: loja, versao: item.versao,
         materiaisCotados: item.materiais,
-        precoCentavos, lajesCentavos, ferragensCentavos, freteCentavos: lerCentavos(frete), prazoDias: prazo.valueAsNumber,
+        precoCentavos, precosItens, freteCentavos: lerCentavos(frete), prazoDias: prazo.valueAsNumber,
       });
       $('estado').textContent = 'Orçamento registrado.';
       await listarPedidosLoja();
@@ -407,15 +469,13 @@ form.onsubmit = executar(async () => {
   if (produto.value.trim() || indiceEdicao >= 0) throw new Error('Adicione ou salve o item em edição antes de enviar.');
   const destino = fornecedor.value;
   const observacao = form.elements.observacao.value.trim();
-  const linhas = itensCotacao.map(descreverItem);
-  if (observacao) linhas.push('Observação: ' + observacao);
-  const materiais = linhas.join('\n');
+  const materiais = descreverCotacao(itensCotacao, observacao);
   if (materiais.length > 1000) throw new Error('Encurte a descrição dos itens ou a observação para enviar a cotação.');
   solicitar.disabled = true;
   let pedido;
   try {
     pedido = await api('criar', {
-      categoria: categoria.value, cidade: cidade.value, materiais,
+      categoria: categoria.value, cidade: cidade.value, materiais, itens: itensCotacao,
       fornecedor: destino === '*' ? null : destino,
     });
   } catch (erro) {
