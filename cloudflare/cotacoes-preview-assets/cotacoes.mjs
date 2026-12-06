@@ -223,6 +223,27 @@ $('adicionar-item').onclick = executar(async () => {
   await listarDestinos();
 });
 
+function mostrarTela() {
+  const historico = location.hash === '#meus';
+  $('area').classList.toggle('tela-historico', historico);
+  const temLoja = Boolean($('lojas').options.length);
+  $('nova-cotacao').hidden = historico;
+  $('meus').hidden = !historico;
+  $('fornecedor').hidden = historico || !temLoja;
+  $('link-cotacao').setAttribute('aria-current', historico ? 'false' : 'page');
+  $('link-pedidos').setAttribute('aria-current', historico ? 'page' : 'false');
+}
+
+window.addEventListener('hashchange', mostrarTela);
+
+function tituloPedido(titulo, codigo) {
+  const linha = elemento('h3', titulo + ' ');
+  const destaque = elemento('span', codigo);
+  destaque.className = 'codigo-pedido';
+  linha.append(destaque);
+  return linha;
+}
+
 async function listarMeusPedidos() {
   const ativa = sessao;
   const pedidos = await api('meusPedidos');
@@ -236,7 +257,7 @@ async function listarMeusPedidos() {
       const bloco = elemento('article', '');
       const materiais = elemento('p', item.materiais);
       materiais.className = 'materiais-cotados';
-      bloco.append(elemento('h3', item.categoria + ' · ' + item.codigo), elemento('p', item.cidade), materiais);
+      bloco.append(tituloPedido(item.categoria, item.codigo), elemento('p', item.cidade), materiais);
       if (!bloqueados.has(item.codigo)) {
         const editar = elemento('details', '');
         const formulario = elemento('form', '');
@@ -362,7 +383,7 @@ async function listarMeusPedidos() {
   const agrupados = new Map();
   for (const [lote, partes] of lotes) {
     const pai = elemento('article', '');
-    pai.append(elemento('h3', 'Pedido · ' + lote), ...partes);
+    pai.append(tituloPedido('Pedido', lote), ...partes);
     agrupados.set(partes[0], pai);
     for (const parte of partes.slice(1)) agrupados.set(parte, null);
   }
@@ -468,7 +489,7 @@ async function listarPedidosLoja() {
     const bloco = elemento('article', '');
     const materiais = elemento('p', item.materiais);
     materiais.className = 'materiais-cotados';
-    bloco.append(elemento('h3', item.categoria + ' · ' + item.codigo), elemento('p', item.cidade), materiais);
+    bloco.append(tituloPedido(item.categoria, item.codigo), elemento('p', item.cidade), materiais);
     const resposta = document.createElement('form');
     const itens = JSON.parse(item.itens_json ?? '[]');
     const precos = JSON.parse(item.precos_itens_json ?? '[]');
@@ -758,7 +779,7 @@ async function abrirSessao(conta) {
   $('lojas').replaceChildren(...lojas.map(item => new Option(item.nome, item.id)));
   $('login').hidden = true;
   $('area').hidden = $('sair').hidden = false;
-  $('fornecedor').hidden = !lojas.length;
+  mostrarTela();
   $('avisos').hidden = !(configuracao.firebase && configuracao.vapidKey && window.Notification && navigator.serviceWorker && window.firebase?.messaging?.isSupported());
   await Promise.all([listarDestinos(), listarMeusPedidos(), listarPedidosLoja(), listarVendas()]);
   if (ativa === sessao && location.hash === '#meus') $('meus').focus();

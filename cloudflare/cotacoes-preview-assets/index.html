@@ -49,11 +49,16 @@ details > form { margin-top: 14px }
 #itens-cotacao button { width: auto; margin: 4px 0 0 8px; padding: 4px 10px }
 #itens-cotacao button:last-child { background: white; color: #0b1f33; border: 1px solid currentColor }
 .materiais-cotados { white-space: pre-line; overflow-wrap: anywhere }
+nav[aria-label="Cotações e pedidos"] { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px }
+nav[aria-label="Cotações e pedidos"] a { padding: 8px 12px; border: 1px solid #e2e4e9; border-radius: 8px; background: white; color: #0b1f33 }
+nav[aria-label="Cotações e pedidos"] a[aria-current="page"] { border-color: #ff8c00; background: #fff0dd; font-weight: 700 }
+#area.tela-historico #comissoes { display: none }
+.codigo-pedido { display: inline-block; max-width: 100%; border-radius: 6px; padding: 3px 8px; background: #fff0dd; color: #0b1f33; font: 700 .9rem/1.5 ui-monospace, monospace; overflow-wrap: anywhere; vertical-align: middle }
 </style>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js" defer></script>
-<script type="module" src="./cotacoes.mjs?v=sessao-persistente"></script>
+<script type="module" src="./cotacoes.mjs?v=telas-pedidos"></script>
 </head>
 <body>
 <header><strong>ObraFácil</strong> · Prévia de cotações<br><a href="https://previa-obrafacil-completo.obrafacil-previa.pages.dev/">Voltar à prévia do ObraFácil</a></header>
@@ -61,7 +66,11 @@ details > form { margin-top: 14px }
 <section><h1>Cotações</h1><p>Entre com sua conta Google para acessar suas cotações.</p><div id="login"></div>
 <button id="sair" type="button" hidden>Sair ou trocar conta</button><p id="estado" role="status"></p></section>
 <div id="area" hidden>
-<section><h2>Solicitar cotação</h2>
+<nav aria-label="Cotações e pedidos">
+<a id="link-cotacao" href="#nova-cotacao">Cotações de materiais</a>
+<a id="link-pedidos" href="#meus">Meus Pedidos</a>
+</nav>
+<section id="nova-cotacao"><h2>Solicitar cotação</h2>
 <form id="cotacao">
 <label>Cidade de entrega<input name="cidade" maxlength="80" required></label>
 <label>Categoria<select name="categoria" required></select></label>
@@ -80,7 +89,7 @@ details > form { margin-top: 14px }
 <label>Enviar para<select name="fornecedor" required></select></label>
 <button id="solicitar-cotacao" disabled>Solicitar cotação</button>
 </form></section>
-<section id="meus" tabindex="-1"><h2>Meus Pedidos <span id="contador"></span></h2>
+<section id="meus" tabindex="-1" hidden><h2>Meus Pedidos <span id="contador"></span></h2>
 <button id="avisos" hidden>Ativar avisos neste aparelho</button><button id="atualizar">Atualizar pedidos</button><div id="pedidos"></div></section>
 <section id="comissoes" hidden>
 <h2>Vendas e comissões</h2>
