@@ -62,7 +62,7 @@ details > form { margin-top: 14px }
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js" defer></script>
-<script type="module" src="./cotacoes.mjs?v=cobranca-whatsapp"></script>
+<script type="module" src="./cotacoes.mjs?v=contato-da-loja"></script>
 </head>
 <body>
 <header><strong>ObraFácil</strong> · Prévia de cotações<br><a href="https://previa-obrafacil-completo.obrafacil-previa.pages.dev/">Voltar à prévia do ObraFácil</a></header>
@@ -121,6 +121,15 @@ details > form { margin-top: 14px }
 </div>
 <div id="vendas-pos-venda" hidden>
 <h3>Vendas e pós-venda</h3>
+<details>
+<summary>WhatsApp da loja</summary>
+<form id="contato-loja">
+<label>Celular comercial com DDD<input name="whatsapp" type="tel" maxlength="30" autocomplete="tel"></label>
+<p>O cliente vê o contato após aceitar o orçamento. Para retirar o botão, salve o campo em branco.</p>
+<button type="submit">Salvar WhatsApp</button>
+<p id="estado-contato-loja" role="status"></p>
+</form>
+</details>
 <button id="atualizar-vendas-loja" type="button">Atualizar vendas</button>
 <div id="vendas-loja"></div>
 </div>

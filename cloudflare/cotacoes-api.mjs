@@ -7,6 +7,7 @@ const texto = (valor, limite) => typeof valor === 'string' && valor.trim().lengt
 
 function modoCobranca(env, fornecedor) {
   if (env.COTACOES_COBRANCA_MODO === 'simulado') return 1;
+  if (env.COTACOES_COBRANCA_MODO === 'lojas') return 2;
   return env.COTACOES_COBRANCA_FORNECEDOR && fornecedor === env.COTACOES_COBRANCA_FORNECEDOR ? 2 : 0;
 }
 
@@ -144,15 +145,41 @@ export function criarApiCotacoes(verificarIdentidade) {
         }
         case 'meusPedidos': {
           const pedidos = await cotacoes.listarCotacoesCliente(db, conta);
-          let contatos;
-          try { contatos = new Map(Object.entries(JSON.parse(env.COTACOES_WHATSAPP_LOJAS ?? '{}'))); }
-          catch { contatos = new Map(); }
-          return json(pedidos.map(pedido => {
-            const numero = contatos.get(pedido.fornecedor);
+          return json(pedidos.map(({ whatsapp_loja, ...pedido }) => {
+            let numero = whatsapp_loja;
+            if (numero == null) {
+              try { numero = new Map(Object.entries(JSON.parse(env.COTACOES_WHATSAPP_LOJAS ?? '{}'))).get(pedido.fornecedor); }
+              catch {}
+            }
             if (!pedido.status_venda || pedido.encerramento || pedido.entregue_em ||
                 typeof numero !== 'string' || !/^55[1-9][0-9]9[0-9]{8}$/.test(numero)) return pedido;
             return { ...pedido, whatsapp_loja: numero };
           }));
+        }
+        case 'contatoLoja':
+        case 'salvarContatoLoja': {
+          if (!texto(fornecedor, 80)) throw new TypeError();
+          const acesso = `FROM cotacao_contas_fornecedores a
+            JOIN cotacao_fornecedores f ON f.id = a.fornecedor AND f.ativo = 1
+            LEFT JOIN cotacao_contato_loja c ON c.fornecedor = a.fornecedor
+            WHERE a.fornecedor = ? AND a.conta = ?`;
+          if (acao === 'contatoLoja') {
+            const contato = await db.prepare(`SELECT COALESCE(c.whatsapp, '') AS whatsapp
+              ${acesso}`)
+              .bind(fornecedor, conta).first();
+            return contato ? json(contato) : json({ erro: 'Loja indisponível.' }, 403);
+          }
+          if (typeof dados.whatsapp !== 'string' || !/^[0-9()+ .-]{0,30}$/.test(dados.whatsapp)) throw new TypeError();
+          const digitos = dados.whatsapp.replace(/\D/g, '');
+          const whatsapp = digitos.length === 11 ? '55' + digitos : digitos;
+          if (whatsapp && !/^55[1-9][0-9]9[0-9]{8}$/.test(whatsapp)) {
+            return json({ erro: 'Informe um celular com DDD, ou deixe o campo em branco.' }, 400);
+          }
+          const contato = await db.prepare(`INSERT INTO cotacao_contato_loja (fornecedor, whatsapp)
+            SELECT a.fornecedor, ? ${acesso}
+            ON CONFLICT(fornecedor) DO UPDATE SET whatsapp = excluded.whatsapp RETURNING whatsapp`)
+            .bind(whatsapp, fornecedor, conta).first();
+          return contato ? json(contato) : json({ erro: 'Loja indisponível.' }, 403);
         }
         case 'minhasLojas': {
           const { results } = await db.prepare(`

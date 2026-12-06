@@ -156,7 +156,7 @@ export async function criarCotacao(db, conta, { categoria, cidade, materiais, it
 export async function listarCotacoesCliente(db, conta) {
   const { results } = await db.prepare(`
     SELECT p.codigo, p.lote, p.materiais, p.cidade, c.nome AS categoria,
-      f.id AS fornecedor, f.nome AS nome_fornecedor,
+      f.id AS fornecedor, f.nome AS nome_fornecedor, contato.whatsapp AS whatsapp_loja,
       d.preco_centavos, d.frete_centavos, d.prazo_dias, d.versao, p.itens_json, d.precos_itens_json,
       ${itensDoDestino} AS itens_cotados_json,
       d.versao > d.lida AS nao_lida, v.status AS status_venda, v.entregue_em, v.fluxo_cobranca, v.forma_pagamento, v.instrucao_pagamento, v.pago_em, v.encerramento,
@@ -165,6 +165,7 @@ export async function listarCotacoesCliente(db, conta) {
     JOIN cotacao_categorias c ON c.id = p.categoria
     JOIN cotacao_destinos d ON d.codigo = p.codigo
     JOIN cotacao_fornecedores f ON f.id = d.fornecedor
+    LEFT JOIN cotacao_contato_loja contato ON contato.fornecedor = f.id
     LEFT JOIN cotacao_vendas v ON v.codigo = d.codigo AND v.fornecedor = d.fornecedor
     LEFT JOIN cotacao_regras_comissao r ON r.fornecedor = d.fornecedor
     WHERE p.conta = ?

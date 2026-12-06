@@ -254,6 +254,7 @@ function mostrarTela() {
 async function carregarAbaFornecedor(aba) {
   if (aba === 'meu-catalogo') await listarArquivos();
   else if (aba === 'tire-duvidas') await listarDuvidas();
+  else if (aba === 'vendas-pos-venda') await Promise.all([listarPedidosLoja(), carregarContatoLoja()]);
   else await listarPedidosLoja();
 }
 
@@ -810,6 +811,35 @@ function limparRevisao() {
 }
 
 $('atualizar-loja').onclick = $('atualizar-vendas-loja').onclick = executar(listarPedidosLoja);
+
+const contatoLoja = $('contato-loja');
+
+async function carregarContatoLoja() {
+  const fornecedor = $('lojas').value;
+  const ativa = sessao;
+  const campo = contatoLoja.elements.whatsapp;
+  contatoLoja.inert = true;
+  campo.value = '';
+  $('estado-contato-loja').textContent = '';
+  const contato = await api('contatoLoja', { fornecedor });
+  if (ativa !== sessao || fornecedor !== $('lojas').value) return;
+  campo.value = contato.whatsapp;
+  contatoLoja.inert = false;
+}
+
+contatoLoja.onsubmit = executar(async () => {
+  const fornecedor = $('lojas').value;
+  const ativa = sessao;
+  contatoLoja.inert = true;
+  try {
+    const contato = await api('salvarContatoLoja', { fornecedor, whatsapp: contatoLoja.elements.whatsapp.value });
+    if (ativa !== sessao || fornecedor !== $('lojas').value) return;
+    contatoLoja.elements.whatsapp.value = contato.whatsapp;
+    $('estado-contato-loja').textContent = 'WhatsApp salvo.';
+  } finally {
+    if (ativa === sessao && fornecedor === $('lojas').value) contatoLoja.inert = false;
+  }
+});
 
 $('lojas').onchange = executar(async () => {
   limparRevisao();
