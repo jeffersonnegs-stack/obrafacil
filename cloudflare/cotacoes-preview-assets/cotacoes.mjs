@@ -1,0 +1,727 @@
+import { lerCSV, validarProdutos, limiteArquivo } from './catalogo-csv.mjs';
+const $ = id => document.getElementById(id);
+const form = $('cotacao');
+const { categoria, cidade, fornecedor } = form.elements;
+const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const decimais = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function lerCentavos(campo) {
+  const valor = campo.value.trim();
+  const brasileiro = /^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(valor);
+  const decimalComPonto = /^\d+\.\d{1,2}$/.test(valor);
+  if (!brasileiro && !decimalComPonto) {
+    campo.focus();
+    throw new Error('Informe um valor como 1000 ou 1.000,00.');
+  }
+  const normalizado = brasileiro ? valor.replaceAll('.', '').replace(',', '.') : valor;
+  const [inteiro, decimal = ''] = normalizado.split('.');
+  const centavos = Number(inteiro) * 100 + Number(decimal.padEnd(2, '0'));
+  if (!Number.isSafeInteger(centavos) || centavos > 1000000000) {
+    campo.focus();
+    throw new Error('Informe um valor de até R$ 10.000.000,00.');
+  }
+  return centavos;
+}
+let token;
+let sessao = 0;
+let consulta = 0;
+let configuracao;
+let codigoAparelho;
+let mensageria;
+const itensCotacao = [];
+let indiceEdicao = -1;
+let variacaoCatalogo;
+let consultaProduto = 0;
+let atrasoBusca;
+const produto = $('produto');
+const quantidade = $('quantidade-produto');
+const unidade = $('unidade-produto');
+const medidas = $('medidas-produto');
+const sugestoes = $('sugestoes-produtos');
+const solicitar = $('solicitar-cotacao');
+
+async function api(acao, dados = {}, caminho = '/api/cotacoes') {
+  const resposta = await fetch(caminho, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...dados, acao }),
+  });
+  const resultado = await resposta.json();
+  if (!resposta.ok) throw new Error(resultado.erro);
+  return resultado;
+}
+
+function executar(acao) {
+  return async evento => {
+    const ativa = sessao;
+    evento?.preventDefault?.();
+    try { await acao(evento); }
+    catch (erro) { if (ativa === sessao) $('estado').textContent = erro.message; }
+  };
+}
+
+function elemento(tag, texto) {
+  const item = document.createElement(tag);
+  item.textContent = texto;
+  return item;
+}
+
+async function listarDestinos() {
+  const pedido = ++consulta;
+  const anterior = fornecedor.value;
+  categoria.disabled = !cidade.value.trim();
+  $('novo-item').disabled = !cidade.value.trim() || !categoria.value;
+  fornecedor.replaceChildren(new Option('Informe a cidade e a categoria', ''));
+  solicitar.disabled = true;
+  sugestoes.replaceChildren();
+  consultaProduto++;
+  if (!cidade.value.trim() || !categoria.value) return;
+  const categorias = new Set(itensCotacao.length ? itensCotacao.map(i => i.categoria) : [categoria.value]);
+  const listas = await Promise.all([...categorias].map(cat => api('fornecedores', { categoria: cat, cidade: cidade.value })));
+  if (pedido !== consulta) return;
+  const destinos = [...new Map(listas.flat().map(item => [item.id, item])).values()];
+  fornecedor.replaceChildren(new Option(destinos.length ? 'Escolha quem vai receber' : 'Nenhum fornecedor disponível', ''));
+  if (destinos.length) fornecedor.add(new Option('Fornecedores da região', '*'));
+  for (const item of destinos) fornecedor.add(new Option(item.nome, item.id));
+  if (anterior === '*' && destinos.length || destinos.some(item => item.id === anterior)) fornecedor.value = anterior;
+  solicitar.disabled = !fornecedor.value || !itensCotacao.length;
+  if (produto.value.trim().length >= 2) agendarBusca();
+}
+
+function agendarBusca() {
+  clearTimeout(atrasoBusca);
+  const busca = produto.value.trim();
+  const atual = ++consultaProduto;
+  sugestoes.replaceChildren();
+  if (busca.length < 2 || $('novo-item').disabled) return;
+  atrasoBusca = setTimeout(executar(async () => {
+    const resultados = await api('buscarProdutos', {
+      categoria: categoria.value, cidade: cidade.value, busca,
+    });
+    if (atual !== consultaProduto) return;
+    if (!resultados.length) {
+      sugestoes.append(elemento('li', 'Nenhum produto encontrado. Você pode digitar o nome completo.'));
+      return;
+    }
+    for (const item of resultados) {
+      const nome = [item.nome, item.variacao].filter(Boolean).join(' · ');
+      const linha = elemento('li', '');
+      const opcao = elemento('button', nome + ' — ' + item.unidade);
+      opcao.type = 'button';
+      opcao.onclick = () => {
+        produto.value = item.nome;
+        unidade.value = item.unidade;
+        unidade.readOnly = true;
+        medidas.value = item.variacao;
+        variacaoCatalogo = item.variacao;
+        sugestoes.replaceChildren();
+        quantidade.focus();
+      };
+      linha.append(opcao);
+      sugestoes.append(linha);
+    }
+  }), 180);
+}
+
+produto.oninput = () => {
+  if (unidade.readOnly) {
+    unidade.value = '';
+    medidas.value = '';
+  }
+  unidade.readOnly = false;
+  variacaoCatalogo = undefined;
+  agendarBusca();
+};
+produto.onkeydown = evento => {
+  const primeiraSugestao = sugestoes.querySelector('button');
+  if (evento.key === 'ArrowDown' && primeiraSugestao) {
+    evento.preventDefault();
+    primeiraSugestao.focus();
+  } else if (evento.key === 'Escape') {
+    consultaProduto++;
+    clearTimeout(atrasoBusca);
+    sugestoes.replaceChildren();
+  }
+};
+
+function limparEditor() {
+  indiceEdicao = -1;
+  variacaoCatalogo = undefined;
+  consultaProduto++;
+  for (const campo of [produto, quantidade, unidade, medidas]) campo.value = '';
+  unidade.readOnly = false;
+  sugestoes.replaceChildren();
+  $('adicionar-item').textContent = 'Adicionar item';
+  $('cancelar-item').hidden = true;
+}
+
+function mostrarItens() {
+  $('itens-cotacao').replaceChildren(...itensCotacao.map((item, indice) => {
+    const linha = elemento('li', (item.categoriaNome ? item.categoriaNome + ' · ' : '') + descreverItem(item) + ' ');
+    const editar = elemento('button', 'Editar');
+    const excluir = elemento('button', 'Excluir');
+    editar.type = excluir.type = 'button';
+    editar.setAttribute('aria-label', 'Editar ' + item.produto);
+    excluir.setAttribute('aria-label', 'Excluir ' + item.produto);
+    editar.onclick = () => {
+      indiceEdicao = indice;
+      categoria.value = item.categoria;
+      produto.value = item.produto;
+      quantidade.value = item.quantidade;
+      unidade.value = item.unidade;
+      unidade.readOnly = item.unidadeCatalogo;
+      variacaoCatalogo = item.variacao;
+      medidas.value = item.medidas;
+      $('adicionar-item').textContent = 'Salvar item';
+      $('cancelar-item').hidden = false;
+      produto.focus();
+    };
+    excluir.onclick = executar(async () => {
+      itensCotacao.splice(indice, 1);
+      limparEditor();
+      mostrarItens();
+      await listarDestinos();
+    });
+    linha.append(editar, excluir);
+    return linha;
+  }));
+  solicitar.disabled = !fornecedor.value || !itensCotacao.length;
+}
+
+function descreverItem(item) {
+  return item.produto + ' — ' + item.quantidade + (item.unidade ? ' ' + item.unidade : '') +
+    (item.medidas ? ' · ' + item.medidas : '');
+}
+
+function descreverCotacao(itens, observacao) {
+  const linhas = itens.map(descreverItem);
+  if (observacao) linhas.push('Observação: ' + observacao);
+  return linhas.join('\n');
+}
+
+$('cancelar-item').onclick = limparEditor;
+fornecedor.onchange = () => { solicitar.disabled = !fornecedor.value || !itensCotacao.length; };
+$('adicionar-item').onclick = executar(async () => {
+  if (!produto.value.trim()) { produto.focus(); throw new Error('Informe o nome do produto.'); }
+  if (!quantidade.value || !quantidade.checkValidity()) {
+    quantidade.focus();
+    throw new Error('Informe uma quantidade válida.');
+  }
+  const item = { produto: produto.value.trim(), quantidade: quantidade.valueAsNumber,
+    unidade: unidade.value.trim(), medidas: medidas.value.trim(), unidadeCatalogo: unidade.readOnly,
+    variacao: variacaoCatalogo, categoria: categoria.value, categoriaNome: categoria.selectedOptions[0]?.textContent };
+  if (indiceEdicao < 0) itensCotacao.push(item);
+  else itensCotacao[indiceEdicao] = item;
+  limparEditor();
+  mostrarItens();
+  produto.focus();
+  await listarDestinos();
+});
+
+async function listarMeusPedidos() {
+  const ativa = sessao;
+  const pedidos = await api('meusPedidos');
+  if (ativa !== sessao) return;
+  const grupos = new Map();
+  const lotes = new Map();
+  const bloqueados = new Set(pedidos.filter(item => item.versao || item.status_venda).map(item => item.codigo));
+  let novas = 0;
+  for (const item of pedidos) {
+    if (!grupos.has(item.codigo)) {
+      const bloco = elemento('article', '');
+      const materiais = elemento('p', item.materiais);
+      materiais.className = 'materiais-cotados';
+      bloco.append(elemento('h3', item.categoria + ' · ' + item.codigo), elemento('p', item.cidade), materiais);
+      if (!bloqueados.has(item.codigo)) {
+        const editar = elemento('details', '');
+        const formulario = elemento('form', '');
+        const rotulo = elemento('label', 'Materiais e quantidades');
+        const campo = elemento('textarea', '');
+        Object.assign(campo, { value: item.materiais, maxLength: 1000, required: true });
+        const salvar = elemento('button', 'Salvar correção');
+        const itens = JSON.parse(item.itens_json ?? '[]');
+        const entradas = itens.map(produto => {
+          const linha = elemento('fieldset', '');
+          linha.append(elemento('legend', produto.produto));
+          const quantidade = elemento('input', '');
+          Object.assign(quantidade, { type: 'number', step: 'any', min: '0.001',
+            required: true, value: produto.quantidade });
+          const medidas = elemento('input', '');
+          Object.assign(medidas, { value: produto.medidas, maxLength: 120 });
+          const qtdRotulo = elemento('label', 'Quantidade' + (produto.unidade ? ' (' + produto.unidade + ')' : ''));
+          qtdRotulo.append(quantidade);
+          const medidasRotulo = elemento('label', 'Medidas ou detalhes');
+          medidasRotulo.append(medidas);
+          linha.append(qtdRotulo, medidasRotulo);
+          formulario.append(linha);
+          return { quantidade, medidas };
+        });
+        if (itens.length) {
+          rotulo.textContent = 'Observação (opcional)';
+          campo.value = item.materiais.split('\n').slice(itens.length).join('\n').replace(/^Observação: /, '');
+          campo.required = false;
+          campo.maxLength = 300;
+        }
+        rotulo.append(campo);
+        formulario.append(rotulo, salvar);
+        formulario.onsubmit = executar(async () => {
+          salvar.disabled = true;
+          try {
+            const revisados = itens.map((produto, i) => ({ ...produto,
+              quantidade: entradas[i].quantidade.valueAsNumber, medidas: entradas[i].medidas.value.trim() }));
+            const materiais = revisados.length ? descreverCotacao(revisados, campo.value.trim()) : campo.value;
+            await api('editarCotacao', { codigo: item.codigo, materiais, materiaisAnteriores: item.materiais,
+              itens: revisados.length ? revisados : null });
+            await listarMeusPedidos();
+            $('estado').textContent = 'Cotação corrigida.';
+          } finally {
+            salvar.disabled = false;
+          }
+        });
+        editar.append(elemento('summary', 'Editar cotação'), formulario);
+        bloco.append(editar);
+      }
+      grupos.set(item.codigo, bloco);
+      if (item.lote && item.lote !== item.codigo) {
+        if (!lotes.has(item.lote)) lotes.set(item.lote, []);
+        lotes.get(item.lote).push(bloco);
+      }
+    }
+    const resposta = elemento('article', '');
+    resposta.append(elemento('h3', item.nome_fornecedor));
+    resposta.append(elemento('p', item.versao
+      ? 'Materiais ' + moeda.format(item.preco_centavos / 100) + ' · frete ' + moeda.format(item.frete_centavos / 100) + ' · ' + item.prazo_dias + ' dia(s)'
+      : 'Aguardando resposta'));
+    if (item.precos_itens_json && item.itens_cotados_json) {
+      const precos = JSON.parse(item.precos_itens_json);
+      for (const [i, produto] of JSON.parse(item.itens_cotados_json).entries()) {
+        resposta.append(elemento('p', produto.produto + ' · ' + moeda.format(precos[i] / 100)));
+      }
+    }
+    if (item.nao_lida) {
+      novas++;
+      resposta.classList.add('novo');
+      const ler = elemento('button', 'Marcar resposta como lida');
+      ler.onclick = executar(async () => {
+        await api('ler', { codigo: item.codigo, fornecedor: item.fornecedor, versao: item.versao });
+        await listarMeusPedidos();
+        const registro = await navigator.serviceWorker?.getRegistration();
+        const avisos = await registro?.getNotifications({ tag: item.codigo + ':' + item.fornecedor });
+        avisos?.forEach(aviso => aviso.close());
+      });
+      resposta.append(ler);
+    }
+    if (item.status_venda) {
+      resposta.append(elemento('p', rotuloVenda[item.status_venda]));
+    } else if (item.pode_sinalizar_venda && item.versao) {
+      const fechar = elemento('button', 'Fechei com a loja');
+      fechar.type = 'button';
+      fechar.onclick = executar(async () => {
+        fechar.disabled = true;
+        try {
+          await api('sinalizarVenda', { codigo: item.codigo, fornecedor: item.fornecedor, versao: item.versao });
+          await Promise.all([listarMeusPedidos(), listarVendas()]);
+        } finally {
+          fechar.disabled = false;
+        }
+      });
+      resposta.append(fechar);
+    }
+    grupos.get(item.codigo).append(resposta);
+  }
+  $('meus').classList.toggle('novo', novas > 0);
+  if (novas) navigator.setAppBadge?.(novas).catch(() => {});
+  else navigator.clearAppBadge?.().catch(() => {});
+  $('contador').textContent = novas ? '· ' + novas + (novas === 1 ? ' nova resposta' : ' novas respostas') : '';
+  const agrupados = new Map();
+  for (const [lote, partes] of lotes) {
+    const pai = elemento('article', '');
+    pai.append(elemento('h3', 'Pedido · ' + lote), ...partes);
+    agrupados.set(partes[0], pai);
+    for (const parte of partes.slice(1)) agrupados.set(parte, null);
+  }
+  const cards = [...grupos.values()].map(bloco => agrupados.has(bloco) ? agrupados.get(bloco) : bloco).filter(Boolean);
+  $('pedidos').replaceChildren(...(cards.length ? cards : [elemento('p', 'Nenhuma cotação registrada.')]));
+}
+
+const rotuloVenda = {
+  sinalizada: 'Venda informada pelo cliente · aguardando confirmação',
+  confirmada: 'Venda confirmada',
+  recebida: 'Venda confirmada',
+};
+
+async function listarVendas() {
+  const ativa = sessao;
+  const { gestor, vendas } = await api('vendas');
+  if (ativa !== sessao) return;
+  $('comissoes').hidden = !gestor;
+  if (!gestor) return;
+  $('vendas').replaceChildren(...vendas.map(venda => {
+    const card = elemento('article', '');
+    const dados = { codigo: venda.codigo, fornecedor: venda.fornecedor };
+    card.append(elemento('h3', venda.nome_fornecedor), elemento('p', venda.materiais + ' · ' + venda.cidade));
+    card.append(elemento('p', rotuloVenda[venda.status]));
+    if (venda.status === 'sinalizada' && venda.itens_vendidos_json) {
+      const itens = JSON.parse(venda.itens_vendidos_json);
+      for (const item of itens) {
+        card.append(elemento('p', item.produto + ' · ' + moeda.format(item.preco / 100) + ' · ' + item.taxa / 100 + '%'));
+      }
+      card.append(elemento('p', 'Frete · ' + moeda.format(venda.frete_centavos / 100)));
+      const comissao = itens.reduce((total, item) => total + Math.floor((item.preco * item.taxa + 5000) / 10000), 0);
+      card.append(elemento('p', 'Comissão prevista · ' + moeda.format(comissao / 100)));
+      const confirmar = elemento('button', 'Confirmar venda');
+      confirmar.onclick = executar(async () => {
+        confirmar.disabled = true;
+        try {
+          await api('confirmarVenda', dados);
+          await Promise.all([listarVendas(), listarMeusPedidos()]);
+        } finally {
+          confirmar.disabled = false;
+        }
+      });
+      card.append(confirmar);
+    } else if (venda.status === 'sinalizada') {
+      const formulario = document.createElement('form');
+      const discriminada = venda.lajes_centavos != null && venda.ferragens_centavos != null;
+      if (!discriminada) {
+        card.append(elemento('p', 'Orçamento anterior à separação de materiais. Informe os valores de lajes e ferragens para confirmar.'));
+      }
+      for (const [nome, rotulo] of [
+        ['lajes', 'Lajes (R$) · ' + venda.regra_lajes / 100 + '%'],
+        ['ferragens', 'Ferragens (R$) · ' + venda.regra_ferragens / 100 + '%'],
+        ['frete', 'Frete (R$) · sem comissão'],
+      ]) {
+        const label = elemento('label', rotulo);
+        const input = document.createElement('input');
+        Object.assign(input, { name: nome, type: 'text', inputMode: 'decimal',
+          value: decimais.format((venda[nome + '_centavos'] ?? 0) / 100),
+          readOnly: discriminada, maxLength: 18, required: true });
+        label.append(input);
+        formulario.append(label);
+      }
+      formulario.append(elemento('button', 'Confirmar venda'));
+      formulario.onsubmit = executar(async () => {
+        const valores = Object.fromEntries(['lajes', 'ferragens', 'frete'].map(chave => [
+          chave, lerCentavos(formulario.elements[chave]),
+        ]));
+        await api('confirmarVenda', { ...dados, ...valores });
+        await Promise.all([listarVendas(), listarMeusPedidos()]);
+      });
+      card.append(formulario);
+    } else {
+      const rotulo = venda.status === 'recebida' ? 'Comissão recebida' : 'Comissão a receber';
+      card.append(elemento('p', rotulo + ' · ' + moeda.format(venda.comissao_centavos / 100)));
+      if (venda.status === 'confirmada') {
+        const receber = elemento('button', 'Marcar comissão como recebida');
+        receber.onclick = executar(async () => {
+          await api('receberComissao', dados);
+          await listarVendas();
+        });
+        card.append(receber);
+      }
+    }
+    return card;
+  }));
+  if (!vendas.length) $('vendas').append(elemento('p', 'Nenhuma venda informada.'));
+}
+
+$('atualizar-vendas').onclick = executar(listarVendas);
+
+function chaveRascunho(loja, item) {
+  // O identificador só separa rascunhos locais. A API valida a conta e o acesso à loja.
+  const payload = token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/');
+  const { sub } = JSON.parse(atob(payload));
+  return 'orcamento:' + JSON.stringify([sub, loja, item.codigo, item.revisao_itens, item.versao]);
+}
+
+async function listarPedidosLoja() {
+  const ativa = sessao;
+  const loja = $('lojas').value;
+  if (!loja) return;
+  const pedidos = await api('pedidosLoja', { fornecedor: loja });
+  if (ativa !== sessao || loja !== $('lojas').value) return;
+  $('recebidos').replaceChildren(...pedidos.map(item => {
+    const bloco = elemento('article', '');
+    const materiais = elemento('p', item.materiais);
+    materiais.className = 'materiais-cotados';
+    bloco.append(elemento('h3', item.categoria + ' · ' + item.codigo), elemento('p', item.cidade), materiais);
+    const resposta = document.createElement('form');
+    const itens = JSON.parse(item.itens_json ?? '[]');
+    const precos = JSON.parse(item.precos_itens_json ?? '[]');
+    const camposMateriais = itens.length
+      ? itens.map((produto, indice) => ['item-' + indice, descreverItem(produto) + ' · Valor total (R$)', precos[indice]])
+      : [['preco', 'Materiais (R$)', item.preco_centavos]];
+    for (const [nome, titulo, valor] of [
+      ...camposMateriais,
+      ['frete', 'Frete (R$)', item.frete_centavos],
+      ['prazo', 'Prazo em dias', item.prazo_dias],
+    ]) {
+      const rotulo = elemento('label', titulo);
+      const campo = document.createElement('input');
+      Object.assign(campo, { name: nome, required: true });
+      if (nome === 'prazo') {
+        Object.assign(campo, { type: 'number', min: '0', step: '1', value: valor ?? '' });
+      } else {
+        Object.assign(campo, { type: 'text', inputMode: 'decimal', maxLength: 18,
+          value: valor == null ? '' : decimais.format(valor / 100) });
+      }
+      rotulo.append(campo);
+      resposta.append(rotulo);
+    }
+    const enviar = elemento('button', item.versao ? 'Atualizar orçamento' : 'Enviar orçamento');
+    const mensagem = elemento('p', '');
+    mensagem.setAttribute('role', 'status');
+    const campos = [...resposta.querySelectorAll('input')];
+    let chave;
+    try {
+      chave = chaveRascunho(loja, item);
+      const rascunho = JSON.parse(sessionStorage.getItem(chave));
+      if (rascunho) {
+        for (const campo of campos) campo.value = rascunho[campo.name] ?? campo.value;
+      }
+    } catch { /* O envio continua disponível quando o navegador bloqueia armazenamento. */ }
+
+    resposta.addEventListener('input', () => {
+      mensagem.textContent = '';
+      if (!chave) return;
+      try {
+        const valores = Object.fromEntries(campos.map(campo => [campo.name, campo.value]));
+        sessionStorage.setItem(chave, JSON.stringify(valores));
+      } catch { /* O formulário mantém os valores enquanto estiver aberto. */ }
+    });
+    resposta.addEventListener('invalid', () => {
+      mensagem.textContent = 'Confira o campo destacado. Informe 0 para frete grátis.';
+    }, true);
+    resposta.append(enviar, mensagem);
+    resposta.onsubmit = async evento => {
+      evento.preventDefault();
+      if (enviar.disabled) return;
+      enviar.disabled = true;
+      mensagem.textContent = 'Enviando orçamento…';
+      try {
+        const { preco, frete, prazo } = resposta.elements;
+        const precosItens = itens.length ? itens.map((_, i) => lerCentavos(resposta.elements['item-' + i])) : null;
+        const precoCentavos = preco ? lerCentavos(preco) : precosItens.reduce((total, valor) => total + valor, 0);
+        if (!precoCentavos) {
+          (preco ?? resposta.elements['item-0']).focus();
+          throw new Error('Informe um valor de materiais maior que zero.');
+        }
+        const resultado = await api('responder', {
+          codigo: item.codigo, fornecedor: loja, versao: item.versao,
+          materiaisCotados: item.lote ? null : item.materiais, revisaoItens: item.revisao_itens,
+          precoCentavos, precosItens, freteCentavos: lerCentavos(frete), prazoDias: prazo.valueAsNumber,
+        });
+        if (chave) {
+          try { sessionStorage.removeItem(chave); } catch { /* O orçamento já foi gravado. */ }
+        }
+        item.versao = resultado.versao;
+        try { chave = chaveRascunho(loja, item); } catch { chave = undefined; }
+        enviar.textContent = 'Atualizar orçamento';
+        mensagem.textContent = 'Orçamento registrado.';
+      } catch (erro) {
+        mensagem.textContent = erro.message || 'Falha ao enviar. Tente novamente.';
+      } finally {
+        enviar.disabled = false;
+      }
+    };
+    bloco.append(resposta);
+    return bloco;
+  }));
+  if (!pedidos.length) $('recebidos').append(elemento('p', 'Nenhum pedido recebido.'));
+}
+
+form.onsubmit = executar(async () => {
+  if (solicitar.disabled) return;
+  if (produto.value.trim() || indiceEdicao >= 0) throw new Error('Adicione ou salve o item em edição antes de enviar.');
+  const destino = fornecedor.value;
+  const nomePreferido = fornecedor.selectedOptions[0]?.textContent;
+  const observacao = form.elements.observacao.value.trim();
+  const materiais = descreverCotacao(itensCotacao, observacao);
+  if (materiais.length > 1000) throw new Error('Encurte a descrição dos itens ou a observação para enviar a cotação.');
+  solicitar.disabled = true;
+  form.inert = true;
+  let pedido;
+  try {
+    const dados = {
+      cidade: cidade.value, observacao, itens: itensCotacao.map(item => ({ ...item })),
+      fornecedor: destino === '*' ? null : destino,
+    };
+    pedido = await api('distribuir', dados);
+    if (!pedido.codigo) {
+      const nomes = pedido.semDestino.map(item => item.produto).join(', ');
+      if (pedido.semDestino.length === itensCotacao.length) {
+        throw new Error('Nenhuma loja selecionada tem os itens no catálogo: ' + nomes);
+      }
+      const avisos = [];
+      if (pedido.alternativas.length) {
+        avisos.push('Itens sem correspondência no catálogo de ' + nomePreferido + ' serão cotados em outras lojas:',
+          ...pedido.alternativas.map(item => item.produto + ' → ' + item.loja));
+      }
+      if (nomes) avisos.push('Itens sem fornecedor para esta cotação: ' + nomes + '.');
+      if (!window.confirm(avisos.join('\n') + '\n\nAutoriza o envio assim?')) return;
+      pedido = await api('distribuir', { ...dados, aceitarSemDestino: pedido.semDestino.map(item => item.indice),
+        aceitarOutrasLojas: pedido.alternativas.map(item => item.chave) });
+      if (!pedido.codigo) throw new Error('A disponibilidade mudou. Confira os itens e tente novamente.');
+    }
+  } finally {
+    form.inert = false;
+    mostrarItens();
+  }
+  $('estado').textContent = pedido.codigo + ' · ' + pedido.codigos.length + ' cotação(ões) enviada(s).';
+  itensCotacao.length = 0;
+  form.elements.observacao.value = '';
+  mostrarItens();
+  await listarMeusPedidos();
+});
+categoria.onchange = executar(async () => {
+  limparEditor();
+  await listarDestinos();
+});
+cidade.onchange = executar(async () => {
+  if (unidade.readOnly) unidade.value = '';
+  unidade.readOnly = false;
+  await listarDestinos();
+});
+$('atualizar').onclick = executar(listarMeusPedidos);
+const arquivoCatalogo = $('arquivo-catalogo');
+const estadoCatalogo = $('estado-catalogo');
+const revisaoCatalogo = $('revisao-catalogo');
+const salvarCatalogo = $('salvar-catalogo');
+let categoriasCatalogo = new Set();
+let revisao;
+let leituraCatalogo = 0;
+
+function limparRevisao() {
+  leituraCatalogo++;
+  revisao = undefined;
+  arquivoCatalogo.value = '';
+  salvarCatalogo.disabled = true;
+  estadoCatalogo.textContent = '';
+  revisaoCatalogo.replaceChildren();
+}
+
+$('lojas').onchange = executar(async () => {
+  limparRevisao();
+  await listarPedidosLoja();
+});
+
+arquivoCatalogo.onchange = async () => {
+  const arquivo = arquivoCatalogo.files[0];
+  const leitura = ++leituraCatalogo;
+  const loja = $('lojas').value;
+  revisao = undefined;
+  salvarCatalogo.disabled = true;
+  estadoCatalogo.textContent = '';
+  revisaoCatalogo.replaceChildren();
+  if (!arquivo) return;
+  try {
+    if (arquivo.size > limiteArquivo) throw new Error('O arquivo pode ter até 512 KB.');
+    const { produtos, erros } = validarProdutos(lerCSV(await arquivo.text()), categoriasCatalogo);
+    if (leitura !== leituraCatalogo) return;
+    const lista = elemento('ul', '');
+    for (const texto of erros.length ? erros : produtos.map(p => p.codigo + ' · ' + p.nome + ' · ' + p.unidade)) {
+      lista.append(elemento('li', texto));
+    }
+    revisaoCatalogo.append(lista);
+    estadoCatalogo.textContent = erros.length
+      ? 'Corrija os registros indicados antes de importar.'
+      : produtos.length + ' produto(s) para revisar antes de salvar.';
+    if (!erros.length) {
+      revisao = { fornecedor: loja, produtos };
+      salvarCatalogo.disabled = false;
+    }
+  } catch (erro) {
+    if (leitura === leituraCatalogo) estadoCatalogo.textContent = erro.message;
+  }
+};
+
+$('catalogo-importar').onsubmit = async evento => {
+  evento.preventDefault();
+  if (!revisao || revisao.fornecedor !== $('lojas').value || salvarCatalogo.disabled) return;
+  const envio = revisao;
+  const leitura = leituraCatalogo;
+  salvarCatalogo.disabled = true;
+  try {
+    const { total } = await api('importar', envio, '/api/cotacoes/catalogo');
+    if (leitura !== leituraCatalogo) return;
+    limparRevisao();
+    estadoCatalogo.textContent = total + ' produto(s) salvos no catálogo.';
+  } catch (erro) {
+    if (leitura !== leituraCatalogo) return;
+    estadoCatalogo.textContent = erro.message;
+    salvarCatalogo.disabled = false;
+  }
+};
+$('avisos').onclick = executar(async () => {
+  const permissao = await Notification.requestPermission();
+  if (permissao !== 'granted') throw new Error('Permita as notificações para ativar os avisos.');
+  const firebaseConfig = typeof configuracao.firebase === 'string' ? JSON.parse(configuracao.firebase) : configuracao.firebase;
+  const registro = await navigator.serviceWorker.register('./firebase-messaging-sw.js?firebase=' +
+    encodeURIComponent(JSON.stringify(firebaseConfig)));
+  await navigator.serviceWorker.ready;
+  if (!mensageria) {
+    mensageria = firebase.initializeApp(firebaseConfig).messaging();
+    mensageria.onMessage(() => { if (token) executar(listarMeusPedidos)(); });
+  }
+  const codigo = await mensageria.getToken({ serviceWorkerRegistration: registro, vapidKey: configuracao.vapidKey });
+  await api('ativarAvisos', { token: codigo });
+  codigoAparelho = codigo;
+  localStorage.setItem('obrafacil-cotacoes-aparelho', codigo);
+  $('estado').textContent = 'Avisos ativados neste aparelho.';
+});
+window.addEventListener('focus', () => { if (token) executar(listarMeusPedidos)(); });
+$('sair').onclick = executar(async () => {
+  if (codigoAparelho) {
+    await api('desativarAvisos', { token: codigoAparelho });
+    codigoAparelho = undefined;
+    localStorage.removeItem('obrafacil-cotacoes-aparelho');
+  }
+  token = undefined;
+  sessao++;
+  consulta++;
+  $('area').hidden = $('sair').hidden = true;
+  $('login').hidden = false;
+  $('estado').textContent = '';
+  $('pedidos').replaceChildren();
+  $('vendas').replaceChildren();
+  $('comissoes').hidden = true;
+  $('recebidos').replaceChildren();
+  form.reset();
+  itensCotacao.length = 0;
+  limparEditor();
+  mostrarItens();
+  limparRevisao();
+  window.google?.accounts.id.disableAutoSelect();
+});
+
+const entrar = executar(async ({ credential }) => {
+  token = credential;
+  codigoAparelho = localStorage.getItem('obrafacil-cotacoes-aparelho');
+  const ativa = ++sessao;
+  const [categorias, lojas] = await Promise.all([api('categorias'), api('minhasLojas')]);
+  if (ativa !== sessao) return;
+  categoriasCatalogo = new Set(categorias.map(item => item.id));
+  $('categorias-catalogo').textContent = 'Códigos de categoria: ' + categorias.map(item => item.nome + ' = ' + item.id).join(', ') + '.';
+  categoria.replaceChildren(new Option('Escolha a categoria', ''), ...categorias.map(item => new Option(item.nome, item.id)));
+  $('lojas').replaceChildren(...lojas.map(item => new Option(item.nome, item.id)));
+  $('login').hidden = true;
+  $('area').hidden = $('sair').hidden = false;
+  $('fornecedor').hidden = !lojas.length;
+  $('avisos').hidden = !(configuracao.firebase && configuracao.vapidKey && window.Notification && navigator.serviceWorker && window.firebase?.messaging?.isSupported());
+  await Promise.all([listarDestinos(), listarMeusPedidos(), listarPedidosLoja(), listarVendas()]);
+});
+
+async function iniciar() {
+  const resposta = await fetch('/api/cotacoes');
+  configuracao = await resposta.json();
+  const { googleClientId } = configuracao;
+  if (!googleClientId || !window.google?.accounts?.id) {
+    $('estado').textContent = 'O login Google precisa ser configurado na prévia.';
+    return;
+  }
+  google.accounts.id.initialize({ client_id: googleClientId, callback: entrar });
+  google.accounts.id.renderButton($('login'), { theme: 'outline', size: 'large' });
+}
+
+if (document.readyState === 'complete') executar(iniciar)();
+else window.addEventListener('load', executar(iniciar), { once: true });

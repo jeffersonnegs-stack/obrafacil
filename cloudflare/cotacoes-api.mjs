@@ -1,0 +1,136 @@
+import { importarCatalogo } from './cotacoes-catalogo.mjs';
+import * as comissoes from './cotacoes-comissoes.mjs';
+import * as cotacoes from './cotacoes-previa.mjs';
+
+const texto = (valor, limite) => typeof valor === 'string' && valor.trim().length > 0 && valor.length <= limite;
+
+export function criarApiCotacoes(verificarIdentidade) {
+  return async function fetchCotacoes(request, env) {
+    const url = new URL(request.url);
+    const catalogo = url.pathname === '/api/cotacoes/catalogo';
+    if (!catalogo && url.pathname !== '/api/cotacoes') return new Response(null, { status: 404 });
+    const json = (dados, status = 200) => Response.json(dados, {
+      status, headers: { 'Cache-Control': 'no-store' },
+    });
+    if (!catalogo && request.method === 'GET') return json({ googleClientId: env.GOOGLE_CLIENT_ID ?? null,
+      firebase: env.FIREBASE_WEB_CONFIG ?? null, vapidKey: env.FIREBASE_VAPID_KEY ?? null });
+    if (request.method !== 'POST') return json({ erro: 'Método inválido.' }, 405);
+    const token = request.headers.get('Authorization')?.match(/^Bearer (\S{1,4096})$/)?.[1];
+    let conta;
+    try { if (token) conta = await verificarIdentidade(token, env); } catch {}
+    if (!conta) return json({ erro: 'Entre com sua conta Google.' }, 401);
+
+    let dados;
+    try {
+      const leitor = request.body?.getReader();
+      if (!leitor) return json({ erro: 'Pedido inválido.' }, 400);
+      const decoder = new TextDecoder();
+      let corpo = '';
+      let tamanho = 0;
+      try {
+        while (true) {
+          const { value, done } = await leitor.read();
+          if (done) break;
+          tamanho += value.byteLength;
+          if (tamanho > (catalogo ? 1024 * 1024 : 8192)) {
+            await leitor.cancel();
+            return json({ erro: 'Pedido muito grande.' }, 413);
+          }
+          corpo += decoder.decode(value, { stream: true });
+        }
+      } finally { leitor.releaseLock(); }
+      dados = JSON.parse(corpo + decoder.decode());
+      if (!dados || typeof dados !== 'object') throw new TypeError();
+      const db = env.COTACOES_DB;
+      const { acao, fornecedor, categoria, cidade, codigo, materiais } = dados;
+      if (catalogo) {
+        if (!texto(fornecedor, 80)) throw new TypeError();
+        const { status, dados: resultado } = await importarCatalogo(db, conta, fornecedor, dados.produtos);
+        return json(resultado, status);
+      }
+      switch (acao) {
+        case 'ativarAvisos': {
+          if (typeof dados.token !== 'string' || !/^[\w:-]{20,4096}$/.test(dados.token)) throw new TypeError();
+          const aparelho = await db.prepare(`
+            INSERT INTO cotacao_aparelhos (token, conta) VALUES (?, ?)
+            ON CONFLICT (token) DO UPDATE SET atualizado_em = CURRENT_TIMESTAMP
+            WHERE cotacao_aparelhos.conta = excluded.conta RETURNING conta
+          `).bind(dados.token, conta).first();
+          return aparelho ? json({ sucesso: true }) : json({ erro: 'Este aparelho está vinculado a outra conta.' }, 409);
+        }
+        case 'desativarAvisos':
+          if (!texto(dados.token, 4096)) throw new TypeError();
+          await db.prepare('DELETE FROM cotacao_aparelhos WHERE token = ? AND conta = ?').bind(dados.token, conta).run();
+          return json({ sucesso: true });
+        case 'categorias':
+          return json(await cotacoes.listarCategorias(db));
+        case 'fornecedores':
+          if (!texto(categoria, 80) || !texto(cidade, 80)) throw new TypeError();
+          return json(await cotacoes.listarFornecedores(db, dados));
+        case 'buscarProdutos':
+          if (!texto(categoria, 80) || !texto(cidade, 80) || !texto(dados.busca, 120) ||
+              (fornecedor != null && !texto(fornecedor, 80))) throw new TypeError();
+          return json(await cotacoes.buscarProdutos(db, dados));
+        case 'criar': {
+          if (!texto(categoria, 80) || !texto(cidade, 80) || !texto(materiais, 1000) ||
+              (fornecedor != null && !texto(fornecedor, 80))) throw new TypeError();
+          const pedido = await cotacoes.criarCotacao(db, conta, dados);
+          return pedido ? json(pedido, 201) : json({ erro: 'Nenhum fornecedor disponível.' }, 409);
+        }
+        case 'distribuir': {
+          if (!texto(cidade, 80) || !Array.isArray(dados.itens) ||
+              typeof dados.observacao !== 'string' || dados.observacao.length > 300 ||
+              (fornecedor != null && !texto(fornecedor, 80))) throw new TypeError();
+          const pedido = await cotacoes.distribuirCotacao(db, conta, dados);
+          return json(pedido, pedido.codigo ? 201 : 200);
+        }
+        case 'editarCotacao': {
+          if (!texto(codigo, 80) || !texto(materiais, 1000) ||
+              !texto(dados.materiaisAnteriores, 1000)) throw new TypeError();
+          const pedido = await cotacoes.editarCotacao(db, conta, dados);
+          return pedido ? json(pedido)
+            : json({ erro: 'A cotação foi atualizada ou já recebeu resposta. Recarregue seus pedidos.' }, 409);
+        }
+        case 'vendas':
+          return json(await comissoes.listarVendas(db, conta));
+        case 'sinalizarVenda':
+        case 'confirmarVenda':
+        case 'receberComissao': {
+          if (!texto(codigo, 80) || !texto(fornecedor, 80)) throw new TypeError();
+          const resultado = await comissoes[acao](db, conta, dados);
+          return resultado ? json({ sucesso: true, ...resultado })
+            : json({ erro: 'Venda indisponível para esta ação.' }, 409);
+        }
+        case 'meusPedidos':
+          return json(await cotacoes.listarCotacoesCliente(db, conta));
+        case 'minhasLojas': {
+          const { results } = await db.prepare(`
+            SELECT f.id, f.nome FROM cotacao_fornecedores f
+            JOIN cotacao_contas_fornecedores a ON a.fornecedor = f.id
+            WHERE a.conta = ? AND f.ativo = 1 ORDER BY f.nome
+          `).bind(conta).all();
+          return json(results);
+        }
+        case 'pedidosLoja':
+          if (!texto(fornecedor, 80)) throw new TypeError();
+          return json(await cotacoes.listarCotacoesFornecedor(db, conta, fornecedor));
+        case 'responder':
+        case 'ler': {
+          if (!texto(codigo, 80) || !texto(fornecedor, 80)) throw new TypeError();
+          if (acao === 'responder' && dados.materiaisCotados != null &&
+              !texto(dados.materiaisCotados, 1000)) throw new TypeError();
+          const resultado = await (acao === 'ler'
+            ? cotacoes.marcarRespostaLida(db, conta, dados)
+            : cotacoes.registrarResposta(db, conta, dados));
+          return resultado ? json(resultado) : json({ erro: 'Pedido indisponível ou atualizado. Recarregue a lista.' }, 409);
+        }
+        default:
+          throw new TypeError();
+      }
+    } catch (erro) {
+      return erro instanceof TypeError || erro instanceof SyntaxError
+        ? json({ erro: 'Confira os dados e tente novamente.' }, 400)
+        : json({ erro: 'Serviço de teste indisponível.' }, 503);
+    }
+  };
+}

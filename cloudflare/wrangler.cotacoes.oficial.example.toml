@@ -1,0 +1,20 @@
+name = "obrafacil-cotacoes"
+main = "cotacoes-worker.mjs"
+compatibility_date = "2025-12-01"
+keep_vars = true
+
+[assets]
+directory = "./cotacoes-preview-assets"
+
+[[d1_databases]]
+binding = "COTACOES_DB"
+database_name = "obrafacil-cotacoes"
+database_id = "PREENCHER_ID_DO_D1_OFICIAL"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+COTACOES_ORIGIN = "https://obrafacil-cotacoes.lopcos.workers.dev"
+# Configure GOOGLE_CLIENT_ID, FIREBASE_PROJECT_ID, FIREBASE_WEB_CONFIG e
+# FIREBASE_VAPID_KEY no Worker. Use secrets para FIREBASE_CLIENT_EMAIL e FIREBASE_PRIVATE_KEY.
