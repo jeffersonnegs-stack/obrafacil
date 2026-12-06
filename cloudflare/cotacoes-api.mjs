@@ -1,8 +1,15 @@
+import * as cobranca from './cotacoes-cobranca.mjs';
 import { importarCatalogo, consultarCatalogo, duvidasFornecedor } from './cotacoes-catalogo.mjs';
 import * as comissoes from './cotacoes-comissoes.mjs';
 import * as cotacoes from './cotacoes-previa.mjs';
 
 const texto = (valor, limite) => typeof valor === 'string' && valor.trim().length > 0 && valor.length <= limite;
+
+function modoCobranca(env, fornecedor) {
+  if (env.COTACOES_COBRANCA_MODO === 'simulado') return 1;
+  if (env.COTACOES_COBRANCA_MODO === 'lojas') return 2;
+  return env.COTACOES_COBRANCA_FORNECEDOR && fornecedor === env.COTACOES_COBRANCA_FORNECEDOR ? 2 : 0;
+}
 
 export function criarApiCotacoes(verificarIdentidade) {
   return async function fetchCotacoes(request, env) {
@@ -13,6 +20,7 @@ export function criarApiCotacoes(verificarIdentidade) {
       status, headers: { 'Cache-Control': 'no-store' },
     });
     if (!catalogo && request.method === 'GET') return json({ googleClientId: env.GOOGLE_CLIENT_ID ?? null,
+      linkPagamento: Boolean(env.COTACOES_PAGAMENTO_ORIGENS?.trim()),
       firebase: env.FIREBASE_WEB_CONFIG ?? null, vapidKey: env.FIREBASE_VAPID_KEY ?? null });
     if (request.method !== 'POST') return json({ erro: 'Método inválido.' }, 405);
     const token = request.headers.get('Authorization')?.match(/^Bearer (\S{1,4096})$/)?.[1];
@@ -103,6 +111,18 @@ export function criarApiCotacoes(verificarIdentidade) {
           return pedido ? json(pedido)
             : json({ erro: 'A cotação foi atualizada ou já recebeu resposta. Recarregue seus pedidos.' }, 409);
         }
+        case 'acertoSemanal':
+          return json(await cobranca.resumirAcerto(db, conta));
+        case 'registrarCobranca':
+        case 'confirmarPagamento':
+        case 'encerrarCobranca': {
+          if (!texto(codigo, 80) || !texto(fornecedor, 80)) throw new TypeError();
+          const registro = await cobranca[acao](db, conta, dados, {
+            fluxo: modoCobranca(env, fornecedor),
+            origens: (env.COTACOES_PAGAMENTO_ORIGENS ?? '').split(',').map(origem => origem.trim()),
+          });
+          return registro ? json(registro) : json({ erro: 'Ação indisponível para este pedido.' }, 409);
+        }
         case 'vendas':
           return json(await comissoes.listarVendas(db, conta));
         case 'sinalizarVenda':
@@ -110,7 +130,7 @@ export function criarApiCotacoes(verificarIdentidade) {
         case 'receberComissao':
         case 'confirmarEntrega': {
           if (!texto(codigo, 80) || !texto(fornecedor, 80)) throw new TypeError();
-          const resultado = await comissoes[acao](db, conta, dados);
+          const resultado = await comissoes[acao](db, conta, dados, modoCobranca(env, fornecedor));
           return resultado ? json({ sucesso: true, ...resultado })
             : json({ erro: 'Venda indisponível para esta ação.' }, 409);
         }
@@ -124,8 +144,44 @@ export function criarApiCotacoes(verificarIdentidade) {
           const { status, dados: resultado } = await duvidasFornecedor(db, conta, acao, dados);
           return json(resultado, status);
         }
-        case 'meusPedidos':
-          return json(await cotacoes.listarCotacoesCliente(db, conta));
+        case 'meusPedidos': {
+          const pedidos = await cotacoes.listarCotacoesCliente(db, conta);
+          return json(pedidos.map(({ whatsapp_loja, ...pedido }) => {
+            let numero = whatsapp_loja;
+            if (numero == null) {
+              try { numero = new Map(Object.entries(JSON.parse(env.COTACOES_WHATSAPP_LOJAS ?? '{}'))).get(pedido.fornecedor); }
+              catch {}
+            }
+            if (!pedido.status_venda || pedido.encerramento || pedido.entregue_em ||
+                typeof numero !== 'string' || !/^55[1-9][0-9]9[0-9]{8}$/.test(numero)) return pedido;
+            return { ...pedido, whatsapp_loja: numero };
+          }));
+        }
+        case 'contatoLoja':
+        case 'salvarContatoLoja': {
+          if (!texto(fornecedor, 80)) throw new TypeError();
+          const acesso = `FROM cotacao_contas_fornecedores a
+            JOIN cotacao_fornecedores f ON f.id = a.fornecedor AND f.ativo = 1
+            LEFT JOIN cotacao_contato_loja c ON c.fornecedor = a.fornecedor
+            WHERE a.fornecedor = ? AND a.conta = ?`;
+          if (acao === 'contatoLoja') {
+            const contato = await db.prepare(`SELECT COALESCE(c.whatsapp, '') AS whatsapp
+              ${acesso}`)
+              .bind(fornecedor, conta).first();
+            return contato ? json(contato) : json({ erro: 'Loja indisponível.' }, 403);
+          }
+          if (typeof dados.whatsapp !== 'string' || !/^[0-9()+ .-]{0,30}$/.test(dados.whatsapp)) throw new TypeError();
+          const digitos = dados.whatsapp.replace(/\D/g, '');
+          const whatsapp = digitos.length === 11 ? '55' + digitos : digitos;
+          if (whatsapp && !/^55[1-9][0-9]9[0-9]{8}$/.test(whatsapp)) {
+            return json({ erro: 'Informe um celular com DDD, ou deixe o campo em branco.' }, 400);
+          }
+          const contato = await db.prepare(`INSERT INTO cotacao_contato_loja (fornecedor, whatsapp)
+            SELECT a.fornecedor, ? ${acesso}
+            ON CONFLICT(fornecedor) DO UPDATE SET whatsapp = excluded.whatsapp RETURNING whatsapp`)
+            .bind(whatsapp, fornecedor, conta).first();
+          return contato ? json(contato) : json({ erro: 'Loja indisponível.' }, 403);
+        }
         case 'minhasLojas': {
           const { results } = await db.prepare(`
             SELECT f.id, f.nome FROM cotacao_fornecedores f

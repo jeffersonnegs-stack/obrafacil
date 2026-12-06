@@ -254,6 +254,7 @@ function mostrarTela() {
 async function carregarAbaFornecedor(aba) {
   if (aba === 'meu-catalogo') await listarArquivos();
   else if (aba === 'tire-duvidas') await listarDuvidas();
+  else if (aba === 'vendas-pos-venda') await Promise.all([listarPedidosLoja(), carregarContatoLoja()]);
   else await listarPedidosLoja();
 }
 
@@ -365,10 +366,22 @@ async function listarMeusPedidos() {
       resposta.append(ler);
     }
     if (item.status_venda) {
-      resposta.append(elemento('p', item.entregue_em ? 'Entregue' : (
+      if (item.fluxo_cobranca) resposta.append(...exibirPagamento(item));
+      else resposta.append(elemento('p', item.entregue_em ? 'Entregue' : (
         item.status_venda === 'sinalizada' ? rotuloVenda[item.status_venda] : 'Compra confirmada · aguardando entrega'
       )));
-      if (!item.entregue_em && ['confirmada', 'recebida'].includes(item.status_venda)) {
+
+      if (item.whatsapp_loja) {
+        const conversa = elemento('a', 'Conversar com a loja no WhatsApp');
+        const url = new URL('https://wa.me/' + item.whatsapp_loja);
+        url.searchParams.set('text', 'Olá! Gostaria de falar sobre o pedido ' + item.codigo + ' do ObraFácil.');
+        conversa.href = url.href;
+        conversa.target = '_blank';
+        conversa.rel = 'noopener noreferrer';
+        resposta.append(conversa);
+      }
+      if (!item.entregue_em && ['confirmada', 'recebida'].includes(item.status_venda) &&
+          (!item.fluxo_cobranca || (item.pago_em && !item.encerramento))) {
         const entrega = elemento('button', 'Confirmar recebimento');
         entrega.type = 'button';
         const erroEntrega = elemento('p', '');
@@ -424,17 +437,122 @@ const rotuloVenda = {
   recebida: 'Venda confirmada',
 };
 
+const formasPagamento = { pix: 'Pix simulado', link: 'Link simulado', entrega: 'Pagamento na entrega' };
+
+const formasReais = { entrega: 'Pagamento na entrega', link: 'Link de pagamento da loja' };
+
+function exibirPagamento(item) {
+  if (item.encerramento) return [elemento('p', item.encerramento === 'devolvida' ? 'Devolução registrada' : 'Compra cancelada')];
+  const estado = item.entregue_em ? 'Entregue' : item.pago_em
+    ? 'Pagamento confirmado pela loja · aguardando entrega' : item.forma_pagamento ? 'Aguardando pagamento' : 'Aguardando cobrança da loja';
+  const detalhes = [elemento('p', estado)];
+  if (item.preco_centavos != null) detalhes.push(elemento('p',
+    'Total da compra · ' + moeda.format((item.preco_centavos + item.frete_centavos) / 100)));
+  if (item.forma_pagamento && !item.pago_em) {
+    const real = item.fluxo_cobranca === 2;
+    detalhes.push(elemento('p', (real ? formasReais : formasPagamento)[item.forma_pagamento]));
+    if (real && item.forma_pagamento === 'link' && URL.parse(item.instrucao_pagamento)?.protocol === 'https:') {
+      const link = elemento('a', 'Abrir pagamento da loja');
+      link.href = item.instrucao_pagamento;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      detalhes.push(link);
+    } else if (!real && item.instrucao_pagamento) {
+      detalhes.push(elemento('p', item.instrucao_pagamento));
+    }
+  }
+  return detalhes;
+}
+
+function controlesCobranca(item, fornecedor) {
+  const area = elemento('div', '');
+  const real = item.fluxo_cobranca === 2;
+  area.append(elemento('p', real ? 'A loja recebe o pagamento e confirma o recebimento neste painel.'
+    : 'Simulação. Nenhum valor será cobrado ou devolvido.'));
+  const dados = { codigo: item.codigo, fornecedor };
+  function acao(rotulo, executarAcao) {
+    const botao = elemento('button', rotulo);
+    botao.type = 'button';
+    botao.onclick = executar(async () => {
+      botao.disabled = true;
+      try { await executarAcao(); await listarPedidosLoja(); }
+      finally { botao.disabled = false; }
+    });
+    return botao;
+  }
+  if (!item.pago_em) {
+    const escolha = elemento('select', '');
+    for (const [forma, titulo] of Object.entries(real ? formasReais : formasPagamento)) {
+      if (real && forma === 'link' && !configuracao.linkPagamento && item.forma_pagamento !== 'link') continue;
+      escolha.add(new Option(titulo, forma));
+    }
+    escolha.value = item.forma_pagamento ?? (real ? 'entrega' : 'pix');
+    const label = elemento('label', 'Forma de pagamento');
+    label.append(escolha);
+    area.append(label);
+    const link = elemento('input', '');
+    if (real) {
+      const campo = elemento('label', 'URL do pagamento');
+      link.type = 'url';
+      link.maxLength = 2048;
+      link.value = item.instrucao_pagamento ?? '';
+      campo.append(link);
+      area.append(campo);
+      escolha.onchange = () => { campo.hidden = escolha.value !== 'link'; };
+      escolha.onchange();
+    }
+    area.append(acao(real ? 'Publicar forma de pagamento' : 'Publicar cobrança simulada', () => {
+      const forma = escolha.value;
+      const identificador = item.codigo.replace(/[^a-z0-9-]/gi, '').slice(0, 55);
+      const instrucao = forma === 'pix' ? 'SIMULADO-' + identificador :
+        forma === 'link' ? (real ? link.value : 'https://example.com/pagamento/' + identificador) : '';
+      return api('registrarCobranca', { ...dados, forma, instrucao });
+    }));
+    if (item.forma_pagamento) area.append(
+      acao(real ? 'Confirmar pagamento recebido' : 'Confirmar pagamento simulado', () => {
+        if (real && !window.confirm('Você já conferiu o recebimento do pagamento desta compra?')) return;
+        return api('confirmarPagamento', dados);
+      }));
+    area.append(acao(real ? 'Cancelar pedido' : 'Cancelar pedido simulado', () => api('encerrarCobranca', { ...dados, motivo: 'cancelada' })));
+  } else {
+    area.append(acao(real ? 'Registrar devolução integral já realizada' : 'Registrar devolução integral simulada', () => {
+      if (real && !window.confirm('A loja já devolveu o valor integral ao cliente?')) return;
+      return api('encerrarCobranca', { ...dados, motivo: 'devolvida' });
+    }));
+  }
+  return area;
+}
+
+async function listarAcertos(ativa) {
+  const semanas = await api('acertoSemanal');
+  if (ativa !== sessao) return;
+  const data = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', dateStyle: 'short' });
+  const cards = semanas.map(({ nome, semana, vendas, pendente, recebido, ajuste }) => {
+    const card = elemento('article', '');
+    card.append(elemento('h3', nome + ' · semana de ' + data.format(new Date(semana + 'T00:00:00Z'))),
+      elemento('p', vendas + ' pedido(s) elegível(is) · pendente ' + moeda.format(pendente / 100)),
+      elemento('p', 'Comissão recebida ' + moeda.format(recebido / 100)));
+    if (ajuste) card.append(elemento('p', 'Crédito da loja por devolução · ' + moeda.format(-ajuste / 100)));
+    return card;
+  });
+  $('acertos-semanais').replaceChildren(...(cards.length ? cards : [elemento('p', 'Nenhum pedido pago e entregue no acerto.')]));
+}
+
 async function listarVendas() {
   const ativa = sessao;
   const { gestor, vendas } = await api('vendas');
   if (ativa !== sessao) return;
   $('comissoes').hidden = !gestor;
   if (!gestor) return;
+  await listarAcertos(ativa);
+  if (ativa !== sessao) return;
   $('vendas').replaceChildren(...vendas.map(venda => {
     const card = elemento('article', '');
     const dados = { codigo: venda.codigo, fornecedor: venda.fornecedor };
     card.append(elemento('h3', venda.nome_fornecedor), elemento('p', venda.materiais + ' · ' + venda.cidade));
-    card.append(elemento('p', rotuloVenda[venda.status]));
+    if (venda.fluxo_cobranca) card.append(...exibirPagamento(venda));
+    else card.append(elemento('p', rotuloVenda[venda.status]));
+    if (venda.encerramento) return card;
     if (venda.status === 'sinalizada' && venda.itens_vendidos_json) {
       const itens = JSON.parse(venda.itens_vendidos_json);
       for (const item of itens) {
@@ -483,9 +601,11 @@ async function listarVendas() {
       });
       card.append(formulario);
     } else {
-      const rotulo = venda.status === 'recebida' ? 'Comissão recebida' : 'Comissão a receber';
+      const elegivel = !venda.fluxo_cobranca || (venda.pago_em && venda.entregue_em);
+      const rotulo = venda.status === 'recebida' ? 'Comissão recebida' :
+        elegivel ? 'Comissão a receber' : 'Comissão prevista · aguarda pagamento e entrega';
       card.append(elemento('p', rotulo + ' · ' + moeda.format(venda.comissao_centavos / 100)));
-      if (venda.status === 'confirmada') {
+      if (venda.status === 'confirmada' && elegivel) {
         const receber = elemento('button', 'Marcar comissão como recebida');
         receber.onclick = executar(async () => {
           await api('receberComissao', dados);
@@ -521,11 +641,15 @@ async function listarPedidosLoja() {
     const status = item.entregue_em ? 'Entregue' : item.status_venda === 'sinalizada'
       ? 'Compra informada pelo cliente · aguardando confirmação'
       : 'Compra confirmada · aguardando entrega';
-    card.append(tituloPedido(item.categoria, item.codigo), elemento('p', status),
+    card.append(tituloPedido(item.categoria, item.codigo),
       elemento('p', [item.cidade, item.bairro].filter(Boolean).join(' · ')), materiais);
     if (item.preco_centavos != null) card.append(elemento('p',
       'Materiais ' + moeda.format(item.preco_centavos / 100) +
       ' · frete ' + moeda.format(item.frete_centavos / 100) + ' · ' + item.prazo_dias + ' dia(s)'));
+    if (item.fluxo_cobranca) {
+      card.append(...exibirPagamento(item));
+      if (!item.encerramento) card.append(controlesCobranca(item, loja));
+    } else card.append(elemento('p', status));
     return card;
   }) : [elemento('p', 'Nenhuma venda registrada para esta loja.')]));
   $('recebidos').replaceChildren(...abertas.map(item => {
@@ -690,6 +814,35 @@ function limparRevisao() {
 }
 
 $('atualizar-loja').onclick = $('atualizar-vendas-loja').onclick = executar(listarPedidosLoja);
+
+const contatoLoja = $('contato-loja');
+
+async function carregarContatoLoja() {
+  const fornecedor = $('lojas').value;
+  const ativa = sessao;
+  const campo = contatoLoja.elements.whatsapp;
+  contatoLoja.inert = true;
+  campo.value = '';
+  $('estado-contato-loja').textContent = '';
+  const contato = await api('contatoLoja', { fornecedor });
+  if (ativa !== sessao || fornecedor !== $('lojas').value) return;
+  campo.value = contato.whatsapp;
+  contatoLoja.inert = false;
+}
+
+contatoLoja.onsubmit = executar(async () => {
+  const fornecedor = $('lojas').value;
+  const ativa = sessao;
+  contatoLoja.inert = true;
+  try {
+    const contato = await api('salvarContatoLoja', { fornecedor, whatsapp: contatoLoja.elements.whatsapp.value });
+    if (ativa !== sessao || fornecedor !== $('lojas').value) return;
+    contatoLoja.elements.whatsapp.value = contato.whatsapp;
+    $('estado-contato-loja').textContent = 'WhatsApp salvo.';
+  } finally {
+    if (ativa === sessao && fornecedor === $('lojas').value) contatoLoja.inert = false;
+  }
+});
 
 $('lojas').onchange = executar(async () => {
   limparRevisao();
@@ -966,6 +1119,7 @@ function limparSessao() {
   $('estado-duvidas').textContent = '';
   $('pedidos').replaceChildren();
   $('vendas').replaceChildren();
+  $('acertos-semanais').replaceChildren();
   $('comissoes').hidden = true;
   $('recebidos').replaceChildren();
   $('vendas-loja').replaceChildren();

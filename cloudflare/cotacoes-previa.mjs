@@ -156,15 +156,16 @@ export async function criarCotacao(db, conta, { categoria, cidade, materiais, it
 export async function listarCotacoesCliente(db, conta) {
   const { results } = await db.prepare(`
     SELECT p.codigo, p.lote, p.materiais, p.cidade, p.bairro, c.nome AS categoria,
-      f.id AS fornecedor, f.nome AS nome_fornecedor,
+      f.id AS fornecedor, f.nome AS nome_fornecedor, contato.whatsapp AS whatsapp_loja,
       d.preco_centavos, d.frete_centavos, d.prazo_dias, d.versao, p.itens_json, d.precos_itens_json,
       ${itensDoDestino} AS itens_cotados_json,
-      d.versao > d.lida AS nao_lida, v.status AS status_venda, v.entregue_em,
+      d.versao > d.lida AS nao_lida, v.status AS status_venda, v.entregue_em, v.fluxo_cobranca, v.forma_pagamento, v.instrucao_pagamento, v.pago_em, v.encerramento,
       r.fornecedor IS NOT NULL AS pode_sinalizar_venda
     FROM cotacoes p
     JOIN cotacao_categorias c ON c.id = p.categoria
     JOIN cotacao_destinos d ON d.codigo = p.codigo
     JOIN cotacao_fornecedores f ON f.id = d.fornecedor
+    LEFT JOIN cotacao_contato_loja contato ON contato.fornecedor = f.id
     LEFT JOIN cotacao_vendas v ON v.codigo = d.codigo AND v.fornecedor = d.fornecedor
     LEFT JOIN cotacao_regras_comissao r ON r.fornecedor = d.fornecedor
     WHERE p.conta = ?
@@ -201,7 +202,8 @@ export async function listarCotacoesFornecedor(db, conta, fornecedor) {
   const { results } = await db.prepare(`
     SELECT p.codigo, p.materiais, p.cidade, p.bairro, c.nome AS categoria,
       d.preco_centavos, d.frete_centavos, d.prazo_dias, d.versao,
-      ${itensDoDestino} AS itens_json, d.precos_itens_json, p.lote, p.observacao, p.revisao_itens, v.status AS status_venda, v.entregue_em
+      ${itensDoDestino} AS itens_json, d.precos_itens_json, p.lote, p.observacao, p.revisao_itens, v.status AS status_venda, v.entregue_em,
+      v.fluxo_cobranca, v.forma_pagamento, v.instrucao_pagamento, v.pago_em, v.encerramento
     FROM cotacao_contas_fornecedores acesso
     JOIN cotacao_destinos d ON d.fornecedor = acesso.fornecedor
     JOIN cotacoes p ON p.codigo = d.codigo
