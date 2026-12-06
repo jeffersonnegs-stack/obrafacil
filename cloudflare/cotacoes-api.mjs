@@ -1,4 +1,4 @@
-import { importarCatalogo } from './cotacoes-catalogo.mjs';
+import { importarCatalogo, consultarCatalogo, duvidasFornecedor } from './cotacoes-catalogo.mjs';
 import * as comissoes from './cotacoes-comissoes.mjs';
 import * as cotacoes from './cotacoes-previa.mjs';
 
@@ -32,7 +32,7 @@ export function criarApiCotacoes(verificarIdentidade) {
           const { value, done } = await leitor.read();
           if (done) break;
           tamanho += value.byteLength;
-          if (tamanho > (catalogo ? 1024 * 1024 : 8192)) {
+          if (tamanho > (catalogo ? 3 * 1024 * 1024 : 8192)) {
             await leitor.cancel();
             return json({ erro: 'Pedido muito grande.' }, 413);
           }
@@ -45,8 +45,20 @@ export function criarApiCotacoes(verificarIdentidade) {
       const { acao, fornecedor, categoria, cidade, codigo, materiais } = dados;
       if (catalogo) {
         if (!texto(fornecedor, 80)) throw new TypeError();
-        const { status, dados: resultado } = await importarCatalogo(db, conta, fornecedor, dados.produtos);
+        if (acao === 'baixarArquivo' && !texto(codigo, 80)) throw new TypeError();
+        if (!['importar', 'categoriasCatalogo', 'baixarArquivo', 'arquivosCatalogo'].includes(acao)) throw new TypeError();
+        const { status, dados: resultado } = acao === 'importar'
+          ? await importarCatalogo(db, conta, fornecedor, dados.produtos, dados.arquivo ?? null)
+          : await consultarCatalogo(db, conta, fornecedor, acao, codigo);
         return json(resultado, status);
+      }
+      if (['criar', 'distribuir', 'editarCotacao'].includes(acao)) {
+        const loja = await db.prepare(`
+          SELECT 1 FROM cotacao_contas_fornecedores a
+          JOIN cotacao_fornecedores f ON f.id = a.fornecedor AND f.ativo = 1
+          WHERE a.conta = ? LIMIT 1
+        `).bind(conta).first();
+        if (loja) return json({ erro: 'Use uma conta de cliente ou profissional para solicitar cotações.' }, 403);
       }
       switch (acao) {
         case 'ativarAvisos': {
@@ -101,6 +113,16 @@ export function criarApiCotacoes(verificarIdentidade) {
           const resultado = await comissoes[acao](db, conta, dados);
           return resultado ? json({ sucesso: true, ...resultado })
             : json({ erro: 'Venda indisponível para esta ação.' }, 409);
+        }
+        case 'duvidasGestor':
+        case 'minhasDuvidas':
+        case 'enviarDuvida':
+        case 'responderDuvida': {
+          if (['minhasDuvidas', 'enviarDuvida'].includes(acao) && !texto(fornecedor, 80)) throw new TypeError();
+          if (acao === 'responderDuvida' && !texto(codigo, 80)) throw new TypeError();
+          if (['enviarDuvida', 'responderDuvida'].includes(acao) && !texto(dados.mensagem, 1200)) throw new TypeError();
+          const { status, dados: resultado } = await duvidasFornecedor(db, conta, acao, dados);
+          return json(resultado, status);
         }
         case 'meusPedidos':
           return json(await cotacoes.listarCotacoesCliente(db, conta));

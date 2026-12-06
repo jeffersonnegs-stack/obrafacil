@@ -2,6 +2,12 @@
   "name": "obrafacil-pedidos-clientes",
   "private": true,
   "dependencies": {
-    "jose": "6.2.19"
+    "@tesseract.js-data/por": "1.0.0",
+    "jose": "6.2.19",
+    "pdfjs-dist": "4.10.38",
+    "tesseract.js": "6.0.1"
+  },
+  "scripts": {
+    "postinstall": "node preparar-leitores-catalogo.mjs"
   }
 }

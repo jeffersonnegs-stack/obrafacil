@@ -1,4 +1,5 @@
-import { lerCSV, validarProdutos, limiteArquivo } from './catalogo-csv.mjs';
+import { lerCSV, validarProdutos, limiteArquivo, maximoProdutos } from './catalogo-csv.mjs';
+import { extrairTexto, sugerirProdutos, limiteDocumento } from './catalogo-leitura.mjs';
 const $ = id => document.getElementById(id);
 const form = $('cotacao');
 const { categoria, cidade, fornecedor } = form.elements;
@@ -223,7 +224,54 @@ $('adicionar-item').onclick = executar(async () => {
   await listarDestinos();
 });
 
+const abasFornecedor = ['recebidas', 'vendas-pos-venda', 'meu-catalogo', 'tire-duvidas'];
+
+function temPainelFornecedor() {
+  return Boolean($('lojas').options.length);
+}
+
+function mostrarTela() {
+  const rota = location.hash.slice(1);
+  const temLoja = temPainelFornecedor();
+  const historico = !temLoja && rota === 'meus';
+  const aba = abasFornecedor.includes(rota) ? rota : 'recebidas';
+  $('area').classList.toggle('tela-historico', historico);
+  $('area').classList.toggle('tela-loja', temLoja);
+  $('area').classList.toggle('loja-vendas', temLoja && aba === 'vendas-pos-venda');
+  $('nav-cliente').hidden = temLoja;
+  $('nova-cotacao').hidden = temLoja || historico;
+  $('meus').hidden = !historico;
+  $('fornecedor').hidden = !temLoja;
+  $('link-cotacao').setAttribute('aria-current', historico ? 'false' : 'page');
+  $('link-pedidos').setAttribute('aria-current', historico ? 'page' : 'false');
+  for (const id of abasFornecedor) {
+    $(id).hidden = id !== aba;
+    $('nav-fornecedor').querySelector('[href="#' + id + '"]').setAttribute('aria-current', id === aba ? 'page' : 'false');
+  }
+  return temLoja ? aba : null;
+}
+
+async function carregarAbaFornecedor(aba) {
+  if (aba === 'meu-catalogo') await listarArquivos();
+  else if (aba === 'tire-duvidas') await listarDuvidas();
+  else await listarPedidosLoja();
+}
+
+window.addEventListener('hashchange', executar(async () => {
+  const aba = mostrarTela();
+  if (contaAtiva && aba) await carregarAbaFornecedor(aba);
+}));
+
+function tituloPedido(titulo, codigo) {
+  const linha = elemento('h3', titulo + ' ');
+  const destaque = elemento('span', codigo);
+  destaque.className = 'codigo-pedido';
+  linha.append(destaque);
+  return linha;
+}
+
 async function listarMeusPedidos() {
+  if (temPainelFornecedor()) return;
   const ativa = sessao;
   const pedidos = await api('meusPedidos');
   if (ativa !== sessao) return;
@@ -236,7 +284,7 @@ async function listarMeusPedidos() {
       const bloco = elemento('article', '');
       const materiais = elemento('p', item.materiais);
       materiais.className = 'materiais-cotados';
-      bloco.append(elemento('h3', item.categoria + ' · ' + item.codigo), elemento('p', [item.cidade, item.bairro].filter(Boolean).join(' · ')), materiais);
+      bloco.append(tituloPedido(item.categoria, item.codigo), elemento('p', [item.cidade, item.bairro].filter(Boolean).join(' · ')), materiais);
       if (!bloqueados.has(item.codigo)) {
         const editar = elemento('details', '');
         const formulario = elemento('form', '');
@@ -362,7 +410,7 @@ async function listarMeusPedidos() {
   const agrupados = new Map();
   for (const [lote, partes] of lotes) {
     const pai = elemento('article', '');
-    pai.append(elemento('h3', 'Pedido · ' + lote), ...partes);
+    pai.append(tituloPedido('Pedido', lote), ...partes);
     agrupados.set(partes[0], pai);
     for (const parte of partes.slice(1)) agrupados.set(parte, null);
   }
@@ -464,11 +512,27 @@ async function listarPedidosLoja() {
   if (!loja) return;
   const pedidos = await api('pedidosLoja', { fornecedor: loja });
   if (ativa !== sessao || loja !== $('lojas').value) return;
-  $('recebidos').replaceChildren(...pedidos.map(item => {
+  const abertas = pedidos.filter(item => !item.status_venda);
+  const vendas = pedidos.filter(item => item.status_venda);
+  $('vendas-loja').replaceChildren(...(vendas.length ? vendas.map(item => {
+    const card = elemento('article', '');
+    const materiais = elemento('p', item.materiais);
+    materiais.className = 'materiais-cotados';
+    const status = item.entregue_em ? 'Entregue' : item.status_venda === 'sinalizada'
+      ? 'Compra informada pelo cliente · aguardando confirmação'
+      : 'Compra confirmada · aguardando entrega';
+    card.append(tituloPedido(item.categoria, item.codigo), elemento('p', status),
+      elemento('p', [item.cidade, item.bairro].filter(Boolean).join(' · ')), materiais);
+    if (item.preco_centavos != null) card.append(elemento('p',
+      'Materiais ' + moeda.format(item.preco_centavos / 100) +
+      ' · frete ' + moeda.format(item.frete_centavos / 100) + ' · ' + item.prazo_dias + ' dia(s)'));
+    return card;
+  }) : [elemento('p', 'Nenhuma venda registrada para esta loja.')]));
+  $('recebidos').replaceChildren(...abertas.map(item => {
     const bloco = elemento('article', '');
     const materiais = elemento('p', item.materiais);
     materiais.className = 'materiais-cotados';
-    bloco.append(elemento('h3', item.categoria + ' · ' + item.codigo), elemento('p', [item.cidade, item.bairro].filter(Boolean).join(' · ')), materiais);
+    bloco.append(tituloPedido(item.categoria, item.codigo), elemento('p', [item.cidade, item.bairro].filter(Boolean).join(' · ')), materiais);
     const resposta = document.createElement('form');
     const itens = JSON.parse(item.itens_json ?? '[]');
     const precos = JSON.parse(item.precos_itens_json ?? '[]');
@@ -551,7 +615,8 @@ async function listarPedidosLoja() {
     bloco.append(resposta);
     return bloco;
   }));
-  if (!pedidos.length) $('recebidos').append(elemento('p', 'Nenhum pedido recebido.'));
+  if (!abertas.length) $('recebidos').append(elemento('p', 'Nenhuma cotação aberta para esta loja.'));
+  if (vendas.length && !$('vendas-pos-venda').hidden) await listarVendas();
 }
 
 form.onsubmit = executar(async () => {
@@ -611,7 +676,7 @@ const arquivoCatalogo = $('arquivo-catalogo');
 const estadoCatalogo = $('estado-catalogo');
 const revisaoCatalogo = $('revisao-catalogo');
 const salvarCatalogo = $('salvar-catalogo');
-let categoriasCatalogo = new Set();
+let categoriasCatalogo = new Map();
 let revisao;
 let leituraCatalogo = 0;
 
@@ -624,40 +689,205 @@ function limparRevisao() {
   revisaoCatalogo.replaceChildren();
 }
 
+$('atualizar-loja').onclick = $('atualizar-vendas-loja').onclick = executar(listarPedidosLoja);
+
 $('lojas').onchange = executar(async () => {
   limparRevisao();
-  await listarPedidosLoja();
+  $('enviar-duvida').reset();
+  $('estado-duvidas').textContent = '';
+  $('recebidos').replaceChildren();
+  $('vendas-loja').replaceChildren();
+  $('arquivos-catalogo').replaceChildren();
+  $('lista-duvidas').replaceChildren();
+  await carregarAbaFornecedor(mostrarTela());
 });
+
+const catalogo = (acao, dados) => api(acao, dados, '/api/cotacoes/catalogo');
+
+function revisarProdutos() {
+  const itens = revisao.produtos;
+  salvarCatalogo.disabled = !itens.length;
+  revisaoCatalogo.replaceChildren(...itens.map((produto, indice) => {
+    const card = elemento('article', '');
+    const estado = elemento('p', '');
+    const validar = () => {
+      estado.textContent = produto.nome.trim() && produto.codigo.trim() && produto.unidade.trim() && revisao.categorias.has(produto.categoria)
+        ? 'Pronto para revisar' : 'Revisar · confira o nome, a categoria e a unidade';
+    };
+    card.append(estado);
+    for (const [chave, titulo, limite] of [
+      ['nome', 'Produto', 180], ['codigo', 'Código', 80], ['unidade', 'Unidade', 24], ['categoria', 'Categoria', 0],
+    ]) {
+      const label = elemento('label', titulo);
+      const campo = documentoCampo(chave, limite, produto);
+      campo.oninput = () => { produto[chave] = campo.value; validar(); };
+      label.append(campo);
+      card.append(label);
+    }
+    const excluir = elemento('button', 'Retirar da importação');
+    excluir.type = 'button';
+    excluir.onclick = () => { itens.splice(indice, 1); revisarProdutos(); };
+    card.append(excluir);
+    validar();
+    return card;
+  }));
+}
+
+function documentoCampo(chave, limite, produto) {
+  if (chave === 'categoria') {
+    const campo = elemento('select', '');
+    campo.add(new Option('Escolha a categoria', ''));
+    for (const [id, nome] of revisao.categorias) campo.add(new Option(nome, id));
+    campo.value = revisao.categorias.has(produto.categoria) ? produto.categoria : '';
+    return campo;
+  }
+  const campo = elemento('input', '');
+  campo.maxLength = limite;
+  campo.value = produto[chave] ?? '';
+  return campo;
+}
 
 arquivoCatalogo.onchange = async () => {
   const arquivo = arquivoCatalogo.files[0];
   const leitura = ++leituraCatalogo;
-  const loja = $('lojas').value;
+  const fornecedor = $('lojas').value;
   revisao = undefined;
   salvarCatalogo.disabled = true;
   estadoCatalogo.textContent = '';
   revisaoCatalogo.replaceChildren();
   if (!arquivo) return;
+  const csv = /\.csv$/i.test(arquivo.name);
+  const progresso = mensagem => { if (leitura === leituraCatalogo) estadoCatalogo.textContent = mensagem; };
   try {
-    if (arquivo.size > limiteArquivo) throw new Error('O arquivo pode ter até 512 KB.');
-    const { produtos, erros } = validarProdutos(lerCSV(await arquivo.text()), categoriasCatalogo);
+    if (arquivo.size > (csv ? limiteArquivo : limiteDocumento)) {
+      throw new Error(csv ? 'O CSV pode ter até 512 KB.' : 'O PDF ou a foto pode ter até 1 MB.');
+    }
+    progresso('Lendo catálogo…');
+    const permitidas = await catalogo('categoriasCatalogo', { fornecedor });
+    const categorias = new Map(permitidas.map(id => [id, categoriasCatalogo.get(id) ?? id]));
+    const produtos = csv ? lerCSV(await arquivo.text()) : sugerirProdutos(await extrairTexto(arquivo, progresso), categorias);
     if (leitura !== leituraCatalogo) return;
-    const lista = elemento('ul', '');
-    for (const texto of erros.length ? erros : produtos.map(p => p.codigo + ' · ' + p.nome + ' · ' + p.unidade)) {
-      lista.append(elemento('li', texto));
+    if (!produtos.length || produtos.length > maximoProdutos) {
+      throw new Error('O arquivo precisa ter entre 1 e ' + maximoProdutos + ' produtos reconhecidos.');
     }
-    revisaoCatalogo.append(lista);
-    estadoCatalogo.textContent = erros.length
-      ? 'Corrija os registros indicados antes de importar.'
-      : produtos.length + ' produto(s) para revisar antes de salvar.';
-    if (!erros.length) {
-      revisao = { fornecedor: loja, produtos };
-      salvarCatalogo.disabled = false;
-    }
+    revisao = { fornecedor, produtos, categorias, original: csv ? null : arquivo };
+    revisarProdutos();
+    progresso(produtos.length + ' linha(s) para revisar. Retire títulos ou informações que não sejam produtos.');
   } catch (erro) {
-    if (leitura === leituraCatalogo) estadoCatalogo.textContent = erro.message;
+    progresso(erro.message);
   }
 };
+
+async function codificarArquivo(arquivo) {
+  const bytes = new Uint8Array(await arquivo.arrayBuffer());
+  const partes = [];
+  for (let i = 0; i < bytes.length; i += 8192) partes.push(String.fromCharCode(...bytes.subarray(i, i + 8192)));
+  return { nome: arquivo.name, tipo: arquivo.type, conteudo: btoa(partes.join('')) };
+}
+
+async function listarArquivos() {
+  const ativa = sessao;
+  const fornecedor = $('lojas').value;
+  if (!fornecedor) return;
+  $('arquivos-catalogo').replaceChildren();
+  const arquivos = await catalogo('arquivosCatalogo', { fornecedor });
+  if (ativa !== sessao || fornecedor !== $('lojas').value) return;
+  const lista = arquivos.map(item => {
+    const bloco = elemento('article', '');
+    const codigos = JSON.parse(item.produtos_json);
+    const baixar = elemento('button', 'Baixar original');
+    baixar.type = 'button';
+    baixar.onclick = executar(async () => {
+      const original = await catalogo('baixarArquivo', { fornecedor, codigo: item.id });
+      if (ativa !== sessao || fornecedor !== $('lojas').value) return;
+      const bytes = Uint8Array.from(atob(original.conteudo), letra => letra.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+      const link = elemento('a', '');
+      link.href = url;
+      link.download = original.nome;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    bloco.append(elemento('p', item.nome), elemento('p', codigos.length === 1
+      ? 'Produto: ' + codigos[0] : codigos.length + ' produtos vinculados'), baixar);
+    return bloco;
+  });
+  $('arquivos-catalogo').replaceChildren(...(lista.length ? lista : [elemento('p', 'Nenhum PDF ou foto arquivado.')]));
+}
+
+$('atualizar-arquivos').onclick = executar(listarArquivos);
+
+async function listarDuvidas() {
+  const ativa = sessao;
+  const fornecedor = $('lojas').value;
+  $('lista-duvidas').replaceChildren();
+  if (!fornecedor) return;
+  const duvidas = await api('minhasDuvidas', { fornecedor });
+  if (ativa !== sessao || fornecedor !== $('lojas').value) return;
+  $('lista-duvidas').replaceChildren(...duvidas.map(item => {
+    const card = elemento('article', '');
+    card.append(elemento('p', item.pergunta), elemento('p', item.resposta ?? 'Aguardando resposta'));
+    return card;
+  }));
+}
+
+$('enviar-duvida').onsubmit = executar(async evento => {
+  const formDuvida = evento.currentTarget;
+  const botao = formDuvida.querySelector('button');
+  const fornecedor = $('lojas').value;
+  const ativa = sessao;
+  const estado = $('estado-duvidas');
+  botao.disabled = true;
+  try {
+    await api('enviarDuvida', { fornecedor, mensagem: formDuvida.elements.mensagem.value });
+    if (ativa !== sessao || fornecedor !== $('lojas').value) return;
+    formDuvida.reset();
+    estado.textContent = 'Dúvida enviada. Acompanhe a resposta aqui.';
+    await listarDuvidas();
+  } catch (erro) {
+    if (ativa === sessao && fornecedor === $('lojas').value) estado.textContent = erro.message;
+  } finally {
+    botao.disabled = false;
+  }
+});
+
+async function listarDuvidasGestor() {
+  const ativa = sessao;
+  const duvidas = await api('duvidasGestor');
+  if (ativa !== sessao) return;
+  const lista = duvidas.map(item => {
+    const card = elemento('article', '');
+    card.append(elemento('h3', item.loja), elemento('p', item.pergunta));
+    if (item.resposta) card.append(elemento('p', 'Resposta: ' + item.resposta));
+    else {
+      const formResposta = elemento('form', '');
+      const label = elemento('label', 'Resposta');
+      const campo = elemento('textarea', '');
+      campo.maxLength = 1200;
+      campo.required = true;
+      label.append(campo);
+      const botao = elemento('button', 'Responder');
+      formResposta.append(label, botao);
+      formResposta.onsubmit = executar(async () => {
+        botao.disabled = true;
+        try {
+          await api('responderDuvida', { codigo: item.id, mensagem: campo.value });
+          await listarDuvidasGestor();
+        } finally {
+          botao.disabled = false;
+        }
+      });
+      card.append(formResposta);
+    }
+    return card;
+  });
+  $('lista-duvidas-gestor').replaceChildren(...(lista.length ? lista : [elemento('p', 'Nenhuma dúvida recebida.')]));
+}
+
+$('atualizar-duvidas-gestor').onclick = executar(listarDuvidasGestor);
+$('duvidas-gestor').ontoggle = executar(async () => {
+  if ($('duvidas-gestor').open) await listarDuvidasGestor();
+});
 
 $('catalogo-importar').onsubmit = async evento => {
   evento.preventDefault();
@@ -666,10 +896,15 @@ $('catalogo-importar').onsubmit = async evento => {
   const leitura = leituraCatalogo;
   salvarCatalogo.disabled = true;
   try {
-    const { total } = await api('importar', envio, '/api/cotacoes/catalogo');
+    const { produtos, erros } = validarProdutos(envio.produtos, envio.categorias);
+    if (erros.length) throw new Error(erros[0].replace(/Registro (\d+):/, (_, linha) => 'Produto ' + (Number(linha) - 1) + ':'));
+    const arquivo = envio.original ? await codificarArquivo(envio.original) : null;
+    if (leitura !== leituraCatalogo) return;
+    const { total } = await catalogo('importar', { fornecedor: envio.fornecedor, produtos, arquivo });
     if (leitura !== leituraCatalogo) return;
     limparRevisao();
     estadoCatalogo.textContent = total + ' produto(s) salvos no catálogo.';
+    if (arquivo) await listarArquivos();
   } catch (erro) {
     if (leitura !== leituraCatalogo) return;
     estadoCatalogo.textContent = erro.message;
@@ -724,10 +959,17 @@ function limparSessao() {
   $('area').hidden = $('sair').hidden = true;
   $('login').hidden = false;
   $('estado').textContent = '';
+  $('arquivos-catalogo').replaceChildren();
+  $('lista-duvidas').replaceChildren();
+  $('lista-duvidas-gestor').replaceChildren();
+  $('enviar-duvida').reset();
+  $('estado-duvidas').textContent = '';
   $('pedidos').replaceChildren();
   $('vendas').replaceChildren();
   $('comissoes').hidden = true;
   $('recebidos').replaceChildren();
+  $('vendas-loja').replaceChildren();
+  $('lojas').replaceChildren();
   form.reset();
   itensCotacao.length = 0;
   limparEditor();
@@ -752,16 +994,20 @@ async function abrirSessao(conta) {
   const ativa = ++sessao;
   const [categorias, lojas] = await Promise.all([api('categorias'), api('minhasLojas')]);
   if (ativa !== sessao) return;
-  categoriasCatalogo = new Set(categorias.map(item => item.id));
+  categoriasCatalogo = new Map(categorias.map(item => [item.id, item.nome]));
   $('categorias-catalogo').textContent = 'Códigos de categoria: ' + categorias.map(item => item.nome + ' = ' + item.id).join(', ') + '.';
   categoria.replaceChildren(new Option('Escolha a categoria', ''), ...categorias.map(item => new Option(item.nome, item.id)));
   $('lojas').replaceChildren(...lojas.map(item => new Option(item.nome, item.id)));
   $('login').hidden = true;
   $('area').hidden = $('sair').hidden = false;
-  $('fornecedor').hidden = !lojas.length;
-  $('avisos').hidden = !(configuracao.firebase && configuracao.vapidKey && window.Notification && navigator.serviceWorker && window.firebase?.messaging?.isSupported());
-  await Promise.all([listarDestinos(), listarMeusPedidos(), listarPedidosLoja(), listarVendas()]);
-  if (ativa === sessao && location.hash === '#meus') $('meus').focus();
+  const aba = mostrarTela();
+  if (aba) {
+    await Promise.all([carregarAbaFornecedor(aba), listarVendas()]);
+  } else {
+    $('avisos').hidden = !(configuracao.firebase && configuracao.vapidKey && window.Notification && navigator.serviceWorker && window.firebase?.messaging?.isSupported());
+    await Promise.all([listarDestinos(), listarMeusPedidos(), listarVendas()]);
+    if (ativa === sessao && location.hash === '#meus') $('meus').focus();
+  }
 }
 
 async function iniciar() {

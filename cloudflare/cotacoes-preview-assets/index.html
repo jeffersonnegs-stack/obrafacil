@@ -48,11 +48,20 @@ details > form { margin-top: 14px }
 #itens-cotacao button { width: auto; margin: 4px 0 0 8px; padding: 4px 10px }
 #itens-cotacao button:last-child { background: white; color: #0b1f33; border: 1px solid currentColor }
 .materiais-cotados { white-space: pre-line; overflow-wrap: anywhere }
+.navegacao-painel { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px }
+.navegacao-painel a { padding: 8px 12px; border: 1px solid #e2e4e9; border-radius: 8px; background: white; color: #0b1f33 }
+.navegacao-painel a[aria-current="page"] { border-color: #ff8c00; background: #fff0dd; font-weight: 700 }
+#area.tela-historico #comissoes, #area.tela-loja:not(.loja-vendas) #comissoes { display: none }
+.codigo-pedido { display: inline-block; max-width: 100%; border-radius: 6px; padding: 3px 8px; background: #fff0dd; color: #0b1f33; font: 700 .9rem/1.5 ui-monospace, monospace; overflow-wrap: anywhere; vertical-align: middle }
+#revisao-catalogo article { display: grid; gap: 8px }
+#revisao-catalogo article button { width: fit-content }
+#tire-duvidas summary, #duvidas-gestor summary { margin-bottom: 10px }
+#tire-duvidas article, #duvidas-gestor article { overflow-wrap: anywhere; white-space: pre-wrap }
 </style>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js" defer></script>
-<script type="module" src="./cotacoes.mjs?v=sessao-persistente-bairro"></script>
+<script type="module" src="./cotacoes.mjs?v=painel-fornecedor-bairro"></script>
 </head>
 <body>
 <header><strong>ObraFácil</strong> · Cotações de materiais<br><a href="https://jeffersonnegs-stack.github.io/obrafacil/">Voltar ao ObraFácil</a></header>
@@ -60,7 +69,11 @@ details > form { margin-top: 14px }
 <section><h1>Cotações</h1><p>Entre com sua conta Google para acessar suas cotações.</p><div id="login"></div>
 <button id="sair" type="button" hidden>Sair ou trocar conta</button><p id="estado" role="status"></p></section>
 <div id="area" hidden>
-<section><h2>Solicitar cotação</h2>
+<nav id="nav-cliente" class="navegacao-painel" aria-label="Cotações e pedidos" hidden>
+<a id="link-cotacao" href="#nova-cotacao">Cotações de materiais</a>
+<a id="link-pedidos" href="#meus">Meus Pedidos</a>
+</nav>
+<section id="nova-cotacao"><h2>Solicitar cotação</h2>
 <form id="cotacao">
 <label>Cidade de entrega<input name="cidade" maxlength="80" required></label>
 <label>Bairro<input name="bairro" maxlength="80" required></label>
@@ -80,26 +93,63 @@ details > form { margin-top: 14px }
 <label>Enviar para<select name="fornecedor" required></select></label>
 <button id="solicitar-cotacao" disabled>Solicitar cotação</button>
 </form></section>
-<section id="meus" tabindex="-1"><h2>Meus Pedidos <span id="contador"></span></h2>
+<section id="meus" tabindex="-1" hidden><h2>Meus Pedidos <span id="contador"></span></h2>
 <button id="avisos" hidden>Ativar avisos neste aparelho</button><button id="atualizar">Atualizar pedidos</button><div id="pedidos"></div></section>
 <section id="comissoes" hidden>
 <h2>Vendas e comissões</h2>
 <button id="atualizar-vendas" type="button">Atualizar vendas</button>
 <div id="vendas"></div>
+<details id="duvidas-gestor">
+<summary>Dúvidas dos fornecedores</summary>
+<button id="atualizar-duvidas-gestor" type="button">Atualizar dúvidas</button>
+<div id="lista-duvidas-gestor"></div>
+</details>
 </section>
 <section id="fornecedor" hidden><h2>Painel do fornecedor</h2>
-<label>Minha loja ou fábrica<select id="lojas"></select></label><div id="recebidos"></div>
-<details><summary>Importar produtos</summary>
-<p>Abra o modelo no Excel e salve em CSV UTF-8. Use o mesmo código para atualizar um produto já cadastrado.</p>
+<label>Minha loja ou fábrica<select id="lojas"></select></label>
+<nav id="nav-fornecedor" class="navegacao-painel" aria-label="Painel do fornecedor">
+<a href="#recebidas">Cotações recebidas</a>
+<a href="#vendas-pos-venda">Vendas e pós-venda</a>
+<a href="#meu-catalogo">Meu catálogo</a>
+<a href="#tire-duvidas">Tire suas dúvidas</a>
+</nav>
+<div id="recebidas">
+<h3>Cotações recebidas</h3>
+<button id="atualizar-loja" type="button">Atualizar cotações</button>
+<div id="recebidos"></div>
+</div>
+<div id="vendas-pos-venda" hidden>
+<h3>Vendas e pós-venda</h3>
+<button id="atualizar-vendas-loja" type="button">Atualizar vendas</button>
+<div id="vendas-loja"></div>
+</div>
+<div id="meu-catalogo" hidden>
+<h3>Meu catálogo</h3>
+<p>Importe um CSV, PDF ou foto JPG/PNG. Confira os produtos antes de salvar. Arquivos PDF e fotos de até 1 MB.</p>
 <a href="./modelo-produtos.csv" download>Baixar modelo CSV</a>
 <p id="categorias-catalogo"></p>
 <form id="catalogo-importar">
-<label>Arquivo CSV<input id="arquivo-catalogo" type="file" accept=".csv,text/csv" required></label>
+<label>Arquivo do catálogo<input id="arquivo-catalogo" type="file" accept=".csv,.pdf,.jpg,.jpeg,.png,text/csv,application/pdf,image/jpeg,image/png" required></label>
+<div id="revisao-catalogo"></div>
 <button id="salvar-catalogo" disabled>Confirmar importação</button>
 </form>
 <p id="estado-catalogo" role="status"></p>
-<div id="revisao-catalogo"></div>
-</details></section>
+<h3>Arquivos guardados</h3>
+<button id="atualizar-arquivos" type="button">Atualizar arquivos</button>
+<div id="arquivos-catalogo"></div>
+</div>
+<div id="tire-duvidas" hidden>
+<h3>Tire suas dúvidas</h3>
+<details><summary>Como cadastro meus produtos?</summary><p>Em Meu catálogo, selecione o arquivo, revise os nomes, categorias e unidades e confirme a importação.</p></details>
+<details><summary>Como atualizo um produto?</summary><p>Na importação, use o mesmo código do produto existente.</p></details>
+<details><summary>Como respondo a uma cotação?</summary><p>No painel, escolha a loja e preencha os valores dos itens, o frete e o prazo. Depois envie o orçamento.</p></details>
+<form id="enviar-duvida">
+<label>Qual é sua dúvida?<textarea name="mensagem" maxlength="1200" required></textarea></label>
+<button>Enviar dúvida</button>
+</form>
+<p id="estado-duvidas" role="status"></p>
+<div id="lista-duvidas"></div>
+</div></section>
 </div>
 </main>
 </body>

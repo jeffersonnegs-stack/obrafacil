@@ -201,11 +201,13 @@ export async function listarCotacoesFornecedor(db, conta, fornecedor) {
   const { results } = await db.prepare(`
     SELECT p.codigo, p.materiais, p.cidade, p.bairro, c.nome AS categoria,
       d.preco_centavos, d.frete_centavos, d.prazo_dias, d.versao,
-      ${itensDoDestino} AS itens_json, d.precos_itens_json, p.lote, p.observacao, p.revisao_itens
+      ${itensDoDestino} AS itens_json, d.precos_itens_json, p.lote, p.observacao, p.revisao_itens, v.status AS status_venda, v.entregue_em
     FROM cotacao_contas_fornecedores acesso
     JOIN cotacao_destinos d ON d.fornecedor = acesso.fornecedor
     JOIN cotacoes p ON p.codigo = d.codigo
     JOIN cotacao_categorias c ON c.id = p.categoria
+    JOIN cotacao_fornecedores f ON f.id = d.fornecedor AND f.ativo = 1
+    LEFT JOIN cotacao_vendas v ON v.codigo = d.codigo AND v.fornecedor = d.fornecedor
     WHERE acesso.conta = ? AND acesso.fornecedor = ?
     ORDER BY p.criado_em DESC, p.codigo
   `).bind(conta, fornecedor).all();
@@ -235,6 +237,9 @@ export async function registrarResposta(db, conta, { codigo, fornecedor, versao,
     SET preco_centavos = ?, frete_centavos = ?, prazo_dias = ?,
       lajes_cotadas_centavos = ?, ferragens_cotadas_centavos = ?, precos_itens_json = ?, versao = versao + 1
     WHERE codigo = ? AND fornecedor = ? AND versao = ?
+      AND NOT EXISTS (
+        SELECT 1 FROM cotacao_vendas v WHERE v.codigo = cotacao_destinos.codigo AND v.fornecedor = cotacao_destinos.fornecedor
+      )
       AND EXISTS (SELECT 1 FROM cotacoes p WHERE p.codigo = cotacao_destinos.codigo
         AND (p.lote IS NULL OR p.revisao_itens = ?)
         AND ((p.itens_json IS NULL AND ? IS NULL) OR
@@ -243,7 +248,9 @@ export async function registrarResposta(db, conta, { codigo, fornecedor, versao,
         SELECT 1 FROM cotacoes p WHERE p.codigo = cotacao_destinos.codigo AND p.materiais = ?
       ))
       AND EXISTS (
-        SELECT 1 FROM cotacao_contas_fornecedores WHERE conta = ? AND fornecedor = ?
+        SELECT 1 FROM cotacao_contas_fornecedores a
+        JOIN cotacao_fornecedores f ON f.id = a.fornecedor AND f.ativo = 1
+        WHERE a.conta = ? AND a.fornecedor = ?
       )
     RETURNING versao
   `).bind(precoCentavos, freteCentavos, prazoDias, lajesCentavos, ferragensCentavos,
