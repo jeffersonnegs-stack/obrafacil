@@ -488,6 +488,7 @@ form.onsubmit = executar(async () => {
   if (solicitar.disabled) return;
   if (produto.value.trim() || indiceEdicao >= 0) throw new Error('Adicione ou salve o item em edição antes de enviar.');
   const destino = fornecedor.value;
+  const nomePreferido = fornecedor.selectedOptions[0]?.textContent;
   const observacao = form.elements.observacao.value.trim();
   const materiais = descreverCotacao(itensCotacao, observacao);
   if (materiais.length > 1000) throw new Error('Encurte a descrição dos itens ou a observação para enviar a cotação.');
@@ -505,8 +506,15 @@ form.onsubmit = executar(async () => {
       if (pedido.semDestino.length === itensCotacao.length) {
         throw new Error('Nenhuma loja selecionada tem os itens no catálogo: ' + nomes);
       }
-      if (!window.confirm('Estes itens ficaram sem fornecedor: ' + nomes + '. Enviar apenas os demais?')) return;
-      pedido = await api('distribuir', { ...dados, aceitarSemDestino: pedido.semDestino.map(item => item.indice) });
+      const avisos = [];
+      if (pedido.alternativas.length) {
+        avisos.push('Itens sem correspondência no catálogo de ' + nomePreferido + ' serão cotados em outras lojas:',
+          ...pedido.alternativas.map(item => item.produto + ' → ' + item.loja));
+      }
+      if (nomes) avisos.push('Itens sem fornecedor para esta cotação: ' + nomes + '.');
+      if (!window.confirm(avisos.join('\n') + '\n\nAutoriza o envio assim?')) return;
+      pedido = await api('distribuir', { ...dados, aceitarSemDestino: pedido.semDestino.map(item => item.indice),
+        aceitarOutrasLojas: pedido.alternativas.map(item => item.chave) });
       if (!pedido.codigo) throw new Error('A disponibilidade mudou. Confira os itens e tente novamente.');
     }
   } finally {

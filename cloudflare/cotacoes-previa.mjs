@@ -22,28 +22,38 @@ function resumoItens(itens, observacao) {
   return linhas.join('\n');
 }
 
-export async function distribuirCotacao(db, conta, { cidade, itens, observacao = '', fornecedor = null, aceitarSemDestino = [] }) {
+export async function distribuirCotacao(db, conta, {
+  cidade, itens, observacao = '', fornecedor = null, aceitarSemDestino = [], aceitarOutrasLojas = [],
+}) {
   const limpos = JSON.parse(codificarItens(itens));
   const candidatos = limpos.map((item, i) => ({ ...item, categoria: itens[i].categoria }));
   if (candidatos.some(i => typeof i.categoria !== 'string' || !i.categoria || i.categoria.length > 80) ||
-      !Array.isArray(aceitarSemDestino) || !aceitarSemDestino.every(Number.isSafeInteger)) throw new TypeError();
+      !Array.isArray(aceitarSemDestino) || !aceitarSemDestino.every(Number.isSafeInteger) ||
+      !Array.isArray(aceitarOutrasLojas) || !aceitarOutrasLojas.every(chave => typeof chave === 'string')) throw new TypeError();
   const { results } = await db.prepare(`
-    SELECT i.key AS indice, a.fornecedor
+    SELECT i.key AS indice, a.fornecedor, f.nome
     FROM json_each(?) i
     JOIN cotacao_atendimento a ON a.categoria = i.value ->> '$.categoria'
     JOIN cotacao_categorias c ON c.id = a.categoria AND c.ativa = 1
     JOIN cotacao_fornecedores f ON f.id = a.fornecedor AND f.ativo = 1
-    WHERE a.cidade = ? AND (? IS NULL OR a.fornecedor = ?)
+    WHERE a.cidade = ?
       AND EXISTS (
         SELECT 1 FROM cotacao_produtos cp WHERE cp.fornecedor = a.fornecedor AND cp.categoria = a.categoria
           AND lower(cp.nome) = lower(i.value ->> '$.produto') AND cp.unidade = i.value ->> '$.unidade'
           AND cp.variacao = COALESCE(i.value ->> '$.variacao', '')
       )
     ORDER BY i.key, a.fornecedor
-  `).bind(JSON.stringify(candidatos), normalizarCidade(cidade), fornecedor, fornecedor).all();
-  const atendidos = new Set(results.map(r => r.indice));
+  `).bind(JSON.stringify(candidatos), normalizarCidade(cidade)).all();
+  const preferidos = new Set(results.filter(r => r.fornecedor === fornecedor).map(r => r.indice));
+  const destinosEscolhidos = results.filter(r => !preferidos.has(r.indice) || r.fornecedor === fornecedor);
+  const alternativas = fornecedor ? destinosEscolhidos.filter(r => r.fornecedor !== fornecedor).map(r => ({
+    chave: r.indice + ':' + r.fornecedor, produto: candidatos[r.indice].produto, loja: r.nome,
+  })) : [];
+  const atendidos = new Set(destinosEscolhidos.map(r => r.indice));
   const semDestino = candidatos.flatMap((item, indice) => atendidos.has(indice) ? [] : [{ indice, produto: item.produto }]);
-  if (!atendidos.size || semDestino.some(i => !aceitarSemDestino.includes(i.indice))) return { semDestino };
+  const autorizadas = new Set(aceitarOutrasLojas);
+  if (!atendidos.size || semDestino.some(i => !aceitarSemDestino.includes(i.indice)) ||
+      alternativas.some(i => !autorizadas.has(i.chave))) return { semDestino, alternativas };
   const grupos = new Map();
   const posicoes = new Map();
   for (const [indice, item] of candidatos.entries()) {
@@ -53,7 +63,7 @@ export async function distribuirCotacao(db, conta, { cidade, itens, observacao =
     posicoes.set(indice, grupo.itens.length);
     grupo.itens.push(limpos[indice]);
   }
-  for (const { indice, fornecedor } of results) {
+  for (const { indice, fornecedor } of destinosEscolhidos) {
     const { destinos } = grupos.get(candidatos[indice].categoria);
     if (!destinos.has(fornecedor)) destinos.set(fornecedor, []);
     destinos.get(fornecedor).push(posicoes.get(indice));
