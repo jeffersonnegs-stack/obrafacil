@@ -17,7 +17,7 @@ export function criarApiCotacoes(verificarIdentidade) {
     if (request.method !== 'POST') return json({ erro: 'Método inválido.' }, 405);
     const token = request.headers.get('Authorization')?.match(/^Bearer (\S{1,4096})$/)?.[1];
     let conta;
-    try { if (token) conta = await verificarIdentidade(token, env); } catch {}
+    try { conta = await verificarIdentidade(token, env, request); } catch {}
     if (!conta) return json({ erro: 'Entre com sua conta Google.' }, 401);
 
     let dados;

@@ -22,7 +22,7 @@ function lerCentavos(campo) {
   }
   return centavos;
 }
-let token;
+let contaAtiva;
 let sessao = 0;
 let consulta = 0;
 let configuracao;
@@ -41,12 +41,17 @@ const sugestoes = $('sugestoes-produtos');
 const solicitar = $('solicitar-cotacao');
 
 async function api(acao, dados = {}, caminho = '/api/cotacoes') {
+  const ativa = sessao;
   const resposta = await fetch(caminho, {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    headers: { 'X-Cotacoes-Conta': contaAtiva, 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...dados, acao }),
   });
   const resultado = await resposta.json();
+  if (resposta.status === 401 && ativa === sessao) {
+    limparSessao();
+    $('estado').textContent = 'Entre novamente para continuar.';
+  }
   if (!resposta.ok) throw new Error(resultado.erro);
   return resultado;
 }
@@ -450,9 +455,7 @@ $('atualizar-vendas').onclick = executar(listarVendas);
 
 function chaveRascunho(loja, item) {
   // O identificador só separa rascunhos locais. A API valida a conta e o acesso à loja.
-  const payload = token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/');
-  const { sub } = JSON.parse(atob(payload));
-  return 'orcamento:' + JSON.stringify([sub, loja, item.codigo, item.revisao_itens, item.versao]);
+  return 'orcamento:' + JSON.stringify([contaAtiva, loja, item.codigo, item.revisao_itens, item.versao]);
 }
 
 async function listarPedidosLoja() {
@@ -682,7 +685,7 @@ $('avisos').onclick = executar(async () => {
   await navigator.serviceWorker.ready;
   if (!mensageria) {
     mensageria = firebase.initializeApp(firebaseConfig).messaging();
-    mensageria.onMessage(() => { if (token) executar(listarMeusPedidos)(); });
+    mensageria.onMessage(() => { if (contaAtiva) executar(listarMeusPedidos)(); });
   }
   const codigo = await mensageria.getToken({ serviceWorkerRegistration: registro, vapidKey: configuracao.vapidKey });
   await api('ativarAvisos', { token: codigo });
@@ -690,14 +693,32 @@ $('avisos').onclick = executar(async () => {
   localStorage.setItem('obrafacil-cotacoes-aparelho', codigo);
   $('estado').textContent = 'Avisos ativados neste aparelho.';
 });
-window.addEventListener('focus', () => { if (token) executar(listarMeusPedidos)(); });
+window.addEventListener('focus', () => { if (contaAtiva) executar(listarMeusPedidos)(); });
+async function requisitarSessao(opcoes) {
+  const resposta = await fetch('/api/cotacoes/sessao', opcoes);
+  const dados = await resposta.json();
+  if (!resposta.ok) throw new Error(dados.erro);
+  return dados;
+}
+
 $('sair').onclick = executar(async () => {
-  if (codigoAparelho) {
-    await api('desativarAvisos', { token: codigoAparelho });
-    codigoAparelho = undefined;
-    localStorage.removeItem('obrafacil-cotacoes-aparelho');
+  const ativa = sessao;
+  $('sair').disabled = true;
+  try {
+    if (codigoAparelho) {
+      await api('desativarAvisos', { token: codigoAparelho });
+      localStorage.removeItem('obrafacil-cotacoes-aparelho');
+    }
+    await requisitarSessao({ method: 'DELETE', headers: { 'X-Cotacoes-Conta': contaAtiva } });
+    if (ativa === sessao) limparSessao();
+  } finally {
+    $('sair').disabled = false;
   }
-  token = undefined;
+});
+
+function limparSessao() {
+  contaAtiva = undefined;
+  codigoAparelho = undefined;
   sessao++;
   consulta++;
   $('area').hidden = $('sair').hidden = true;
@@ -712,11 +733,21 @@ $('sair').onclick = executar(async () => {
   limparEditor();
   mostrarItens();
   limparRevisao();
+  navigator.clearAppBadge?.().catch(() => {});
   window.google?.accounts.id.disableAutoSelect();
-});
+}
 
 const entrar = executar(async ({ credential }) => {
-  token = credential;
+  const { conta } = await requisitarSessao({
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ credencial: credential }),
+  });
+  await abrirSessao(conta);
+});
+
+async function abrirSessao(conta) {
+  contaAtiva = conta;
   codigoAparelho = localStorage.getItem('obrafacil-cotacoes-aparelho');
   const ativa = ++sessao;
   const [categorias, lojas] = await Promise.all([api('categorias'), api('minhasLojas')]);
@@ -731,18 +762,19 @@ const entrar = executar(async ({ credential }) => {
   $('avisos').hidden = !(configuracao.firebase && configuracao.vapidKey && window.Notification && navigator.serviceWorker && window.firebase?.messaging?.isSupported());
   await Promise.all([listarDestinos(), listarMeusPedidos(), listarPedidosLoja(), listarVendas()]);
   if (ativa === sessao && location.hash === '#meus') $('meus').focus();
-});
+}
 
 async function iniciar() {
-  const resposta = await fetch('/api/cotacoes');
+  const [resposta, { conta }] = await Promise.all([fetch('/api/cotacoes'), requisitarSessao()]);
   configuracao = await resposta.json();
   const { googleClientId } = configuracao;
-  if (!googleClientId || !window.google?.accounts?.id) {
+  if (googleClientId && window.google?.accounts?.id) {
+    google.accounts.id.initialize({ client_id: googleClientId, callback: entrar });
+    google.accounts.id.renderButton($('login'), { theme: 'outline', size: 'large' });
+  } else if (!conta) {
     $('estado').textContent = 'O login Google precisa ser configurado na prévia.';
-    return;
   }
-  google.accounts.id.initialize({ client_id: googleClientId, callback: entrar });
-  google.accounts.id.renderButton($('login'), { theme: 'outline', size: 'large' });
+  if (conta) await abrirSessao(conta);
 }
 
 if (document.readyState === 'complete') executar(iniciar)();
