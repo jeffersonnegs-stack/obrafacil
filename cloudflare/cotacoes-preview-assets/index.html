@@ -53,13 +53,13 @@ details > form { margin-top: 14px }
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js" defer></script>
-<script type="module" src="./cotacoes.mjs?v=historico-pedidos"></script>
+<script type="module" src="./cotacoes.mjs?v=sessao-persistente"></script>
 </head>
 <body>
 <header><strong>ObraFácil</strong> · Prévia de cotações<br><a href="https://previa-obrafacil-completo.obrafacil-previa.pages.dev/">Voltar à prévia do ObraFácil</a></header>
 <main>
 <section><h1>Cotações</h1><p>Entre com sua conta Google para acessar suas cotações.</p><div id="login"></div>
-<button id="sair" hidden>Sair</button><p id="estado" role="status"></p></section>
+<button id="sair" type="button" hidden>Sair ou trocar conta</button><p id="estado" role="status"></p></section>
 <div id="area" hidden>
 <section><h2>Solicitar cotação</h2>
 <form id="cotacao">
