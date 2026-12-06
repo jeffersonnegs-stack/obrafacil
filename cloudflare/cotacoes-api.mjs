@@ -78,7 +78,7 @@ export function criarApiCotacoes(verificarIdentidade) {
           return pedido ? json(pedido, 201) : json({ erro: 'Nenhum fornecedor disponível.' }, 409);
         }
         case 'distribuir': {
-          if (!texto(cidade, 80) || !Array.isArray(dados.itens) ||
+          if (!texto(cidade, 80) || !texto(dados.bairro, 80) || !Array.isArray(dados.itens) ||
               typeof dados.observacao !== 'string' || dados.observacao.length > 300 ||
               (fornecedor != null && !texto(fornecedor, 80))) throw new TypeError();
           const pedido = await cotacoes.distribuirCotacao(db, conta, dados);
@@ -95,7 +95,8 @@ export function criarApiCotacoes(verificarIdentidade) {
           return json(await comissoes.listarVendas(db, conta));
         case 'sinalizarVenda':
         case 'confirmarVenda':
-        case 'receberComissao': {
+        case 'receberComissao':
+        case 'confirmarEntrega': {
           if (!texto(codigo, 80) || !texto(fornecedor, 80)) throw new TypeError();
           const resultado = await comissoes[acao](db, conta, dados);
           return resultado ? json({ sucesso: true, ...resultado })

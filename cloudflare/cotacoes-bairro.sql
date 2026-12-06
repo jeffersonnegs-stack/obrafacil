@@ -1,0 +1,1 @@
+ALTER TABLE cotacoes ADD COLUMN bairro TEXT;

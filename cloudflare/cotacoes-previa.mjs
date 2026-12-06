@@ -23,7 +23,7 @@ function resumoItens(itens, observacao) {
 }
 
 export async function distribuirCotacao(db, conta, {
-  cidade, itens, observacao = '', fornecedor = null, aceitarSemDestino = [], aceitarOutrasLojas = [],
+  cidade, bairro = null, itens, observacao = '', fornecedor = null, aceitarSemDestino = [], aceitarOutrasLojas = [],
 }) {
   const limpos = JSON.parse(codificarItens(itens));
   const candidatos = limpos.map((item, i) => ({ ...item, categoria: itens[i].categoria }));
@@ -75,10 +75,10 @@ export async function distribuirCotacao(db, conta, {
     const codigo = grupos.size === 1 ? lote : 'OF-' + crypto.randomUUID().toUpperCase();
     codigos.push(codigo);
     operacoes.push(db.prepare(`
-      INSERT INTO cotacoes (codigo, conta, categoria, cidade, materiais, itens_json, lote, observacao)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO cotacoes (codigo, conta, categoria, cidade, materiais, itens_json, lote, observacao, bairro)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(codigo, conta, categoria, cidade.trim(), resumoItens(grupo.itens, observacao),
-      JSON.stringify(grupo.itens), lote, observacao));
+      JSON.stringify(grupo.itens), lote, observacao, bairro?.trim() ?? null));
     operacoes.push(db.prepare(`
       INSERT INTO cotacao_destinos (codigo, fornecedor, indices_itens_json)
       SELECT ?, key, value FROM json_each(?)
@@ -155,11 +155,11 @@ export async function criarCotacao(db, conta, { categoria, cidade, materiais, it
 
 export async function listarCotacoesCliente(db, conta) {
   const { results } = await db.prepare(`
-    SELECT p.codigo, p.lote, p.materiais, p.cidade, c.nome AS categoria,
+    SELECT p.codigo, p.lote, p.materiais, p.cidade, p.bairro, c.nome AS categoria,
       f.id AS fornecedor, f.nome AS nome_fornecedor,
       d.preco_centavos, d.frete_centavos, d.prazo_dias, d.versao, p.itens_json, d.precos_itens_json,
       ${itensDoDestino} AS itens_cotados_json,
-      d.versao > d.lida AS nao_lida, v.status AS status_venda,
+      d.versao > d.lida AS nao_lida, v.status AS status_venda, v.entregue_em,
       r.fornecedor IS NOT NULL AS pode_sinalizar_venda
     FROM cotacoes p
     JOIN cotacao_categorias c ON c.id = p.categoria
@@ -199,7 +199,7 @@ function argumentosObservacao(materiais, itens) {
 
 export async function listarCotacoesFornecedor(db, conta, fornecedor) {
   const { results } = await db.prepare(`
-    SELECT p.codigo, p.materiais, p.cidade, c.nome AS categoria,
+    SELECT p.codigo, p.materiais, p.cidade, p.bairro, c.nome AS categoria,
       d.preco_centavos, d.frete_centavos, d.prazo_dias, d.versao,
       ${itensDoDestino} AS itens_json, d.precos_itens_json, p.lote, p.observacao, p.revisao_itens
     FROM cotacao_contas_fornecedores acesso

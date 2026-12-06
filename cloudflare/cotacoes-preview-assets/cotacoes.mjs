@@ -231,7 +231,7 @@ async function listarMeusPedidos() {
       const bloco = elemento('article', '');
       const materiais = elemento('p', item.materiais);
       materiais.className = 'materiais-cotados';
-      bloco.append(elemento('h3', item.categoria + ' · ' + item.codigo), elemento('p', item.cidade), materiais);
+      bloco.append(elemento('h3', item.categoria + ' · ' + item.codigo), elemento('p', [item.cidade, item.bairro].filter(Boolean).join(' · ')), materiais);
       if (!bloqueados.has(item.codigo)) {
         const editar = elemento('details', '');
         const formulario = elemento('form', '');
@@ -312,7 +312,28 @@ async function listarMeusPedidos() {
       resposta.append(ler);
     }
     if (item.status_venda) {
-      resposta.append(elemento('p', rotuloVenda[item.status_venda]));
+      resposta.append(elemento('p', item.entregue_em ? 'Entregue' : (
+        item.status_venda === 'sinalizada' ? rotuloVenda[item.status_venda] : 'Compra confirmada · aguardando entrega'
+      )));
+      if (!item.entregue_em && ['confirmada', 'recebida'].includes(item.status_venda)) {
+        const entrega = elemento('button', 'Confirmar recebimento');
+        entrega.type = 'button';
+        const erroEntrega = elemento('p', '');
+        erroEntrega.setAttribute('role', 'status');
+        entrega.onclick = async () => {
+          entrega.disabled = true;
+          erroEntrega.textContent = '';
+          try {
+            await api('confirmarEntrega', { codigo: item.codigo, fornecedor: item.fornecedor });
+            await listarMeusPedidos();
+          } catch (erro) {
+            erroEntrega.textContent = erro.message;
+          } finally {
+            entrega.disabled = false;
+          }
+        };
+        resposta.append(entrega, erroEntrega);
+      }
     } else if (item.pode_sinalizar_venda && item.versao) {
       const fechar = elemento('button', 'Fechei com a loja');
       fechar.type = 'button';
@@ -444,7 +465,7 @@ async function listarPedidosLoja() {
     const bloco = elemento('article', '');
     const materiais = elemento('p', item.materiais);
     materiais.className = 'materiais-cotados';
-    bloco.append(elemento('h3', item.categoria + ' · ' + item.codigo), elemento('p', item.cidade), materiais);
+    bloco.append(elemento('h3', item.categoria + ' · ' + item.codigo), elemento('p', [item.cidade, item.bairro].filter(Boolean).join(' · ')), materiais);
     const resposta = document.createElement('form');
     const itens = JSON.parse(item.itens_json ?? '[]');
     const precos = JSON.parse(item.precos_itens_json ?? '[]');
@@ -543,7 +564,7 @@ form.onsubmit = executar(async () => {
   let pedido;
   try {
     const dados = {
-      cidade: cidade.value, observacao, itens: itensCotacao.map(item => ({ ...item })),
+      cidade: cidade.value, bairro: form.elements.bairro.value.trim(), observacao, itens: itensCotacao.map(item => ({ ...item })),
       fornecedor: destino === '*' ? null : destino,
     };
     pedido = await api('distribuir', dados);
@@ -709,6 +730,7 @@ const entrar = executar(async ({ credential }) => {
   $('fornecedor').hidden = !lojas.length;
   $('avisos').hidden = !(configuracao.firebase && configuracao.vapidKey && window.Notification && navigator.serviceWorker && window.firebase?.messaging?.isSupported());
   await Promise.all([listarDestinos(), listarMeusPedidos(), listarPedidosLoja(), listarVendas()]);
+  if (ativa === sessao && location.hash === '#meus') $('meus').focus();
 });
 
 async function iniciar() {

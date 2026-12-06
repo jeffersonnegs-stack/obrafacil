@@ -52,7 +52,7 @@ details > form { margin-top: 14px }
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js" defer></script>
-<script type="module" src="./cotacoes.mjs?v=rascunho-orcamento"></script>
+<script type="module" src="./cotacoes.mjs?v=meus-pedidos-bairro"></script>
 </head>
 <body>
 <header><strong>ObraFácil</strong> · Cotações de materiais<br><a href="https://jeffersonnegs-stack.github.io/obrafacil/">Voltar ao ObraFácil</a></header>
@@ -63,6 +63,7 @@ details > form { margin-top: 14px }
 <section><h2>Solicitar cotação</h2>
 <form id="cotacao">
 <label>Cidade de entrega<input name="cidade" maxlength="80" required></label>
+<label>Bairro<input name="bairro" maxlength="80" required></label>
 <label>Categoria<select name="categoria" required></select></label>
 <fieldset id="novo-item" disabled>
 <legend>Produtos</legend>
@@ -79,7 +80,7 @@ details > form { margin-top: 14px }
 <label>Enviar para<select name="fornecedor" required></select></label>
 <button id="solicitar-cotacao" disabled>Solicitar cotação</button>
 </form></section>
-<section id="meus"><h2>Meus Pedidos <span id="contador"></span></h2>
+<section id="meus" tabindex="-1"><h2>Meus Pedidos <span id="contador"></span></h2>
 <button id="avisos" hidden>Ativar avisos neste aparelho</button><button id="atualizar">Atualizar pedidos</button><div id="pedidos"></div></section>
 <section id="comissoes" hidden>
 <h2>Vendas e comissões</h2>
