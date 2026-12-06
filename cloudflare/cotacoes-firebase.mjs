@@ -33,7 +33,7 @@ async function entregar(env, item, aparelho) {
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ message: {
       token: aparelho.token,
-      notification: { title: 'ObraFácil · Prévia', body: 'Há um novo orçamento em Meus Pedidos.' },
+      notification: { title: 'ObraFácil', body: 'Há um novo orçamento em Meus Pedidos.' },
       webpush: {
         headers: { TTL: '3600', Urgency: 'high' },
         notification: { tag: item.codigo + ':' + item.fornecedor },
@@ -58,7 +58,7 @@ async function entregar(env, item, aparelho) {
 async function processar(env) {
   if (!env.COTACOES_ORIGIN?.startsWith('https://') ||
       !/^[a-z][a-z0-9-]{4,62}$/.test(env.FIREBASE_PROJECT_ID ?? '')) {
-    throw new Error('Configure a URL da prévia e o projeto Firebase.');
+    throw new Error('Configure a URL de cotações e o projeto Firebase.');
   }
   const db = env.COTACOES_DB;
   const { results: itens } = await db.prepare(`

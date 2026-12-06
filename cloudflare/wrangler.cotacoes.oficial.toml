@@ -9,12 +9,11 @@ directory = "./cotacoes-preview-assets"
 [[d1_databases]]
 binding = "COTACOES_DB"
 database_name = "obrafacil-cotacoes"
-database_id = "PREENCHER_ID_DO_D1_OFICIAL"
+database_id = "e7e51fa1-0bac-4423-8cc4-d8c9164a6a5d"
 
-[triggers]
-crons = ["*/5 * * * *"]
 
 [vars]
 COTACOES_ORIGIN = "https://obrafacil-cotacoes.lopcos.workers.dev"
-# Configure GOOGLE_CLIENT_ID, FIREBASE_PROJECT_ID, FIREBASE_WEB_CONFIG e
+GOOGLE_CLIENT_ID = "913143697622-3gqdc5t7k8d4ooctbvm7mdh938o5e2k7.apps.googleusercontent.com"
+# Configure FIREBASE_PROJECT_ID, FIREBASE_WEB_CONFIG e
 # FIREBASE_VAPID_KEY no Worker. Use secrets para FIREBASE_CLIENT_EMAIL e FIREBASE_PRIVATE_KEY.
