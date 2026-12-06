@@ -1,3 +1,5 @@
+import { itensDoDestino } from './cotacoes-previa.mjs';
+
 const gestor = `
   EXISTS (
     SELECT 1 FROM cotacao_gestores_venda g
@@ -21,7 +23,7 @@ export async function sinalizarVenda(db, conta, { codigo, fornecedor, versao = n
                 AND cp.comissao_bps IS NOT NULL
               ORDER BY cp.codigo LIMIT 1),
               CASE p.categoria WHEN 'lajes' THEN r.lajes_bps WHEN 'ferragens' THEN r.ferragens_bps ELSE 0 END) AS taxa
-          FROM json_each(p.itens_json) i JOIN json_each(d.precos_itens_json) preco ON preco.key = i.key
+          FROM json_each(${itensDoDestino}) i JOIN json_each(d.precos_itens_json) preco ON preco.key = i.key
           ORDER BY i.key
         )
       ) END

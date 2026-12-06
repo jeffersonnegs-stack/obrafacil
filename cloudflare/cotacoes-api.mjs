@@ -77,6 +77,13 @@ export function criarApiCotacoes(verificarIdentidade) {
           const pedido = await cotacoes.criarCotacao(db, conta, dados);
           return pedido ? json(pedido, 201) : json({ erro: 'Nenhum fornecedor disponível.' }, 409);
         }
+        case 'distribuir': {
+          if (!texto(cidade, 80) || !Array.isArray(dados.itens) ||
+              typeof dados.observacao !== 'string' || dados.observacao.length > 300 ||
+              (fornecedor != null && !texto(fornecedor, 80))) throw new TypeError();
+          const pedido = await cotacoes.distribuirCotacao(db, conta, dados);
+          return json(pedido, pedido.codigo ? 201 : 200);
+        }
         case 'editarCotacao': {
           if (!texto(codigo, 80) || !texto(materiais, 1000) ||
               !texto(dados.materiaisAnteriores, 1000)) throw new TypeError();

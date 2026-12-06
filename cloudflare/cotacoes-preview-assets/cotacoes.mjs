@@ -76,12 +76,15 @@ async function listarDestinos() {
   sugestoes.replaceChildren();
   consultaProduto++;
   if (!cidade.value.trim() || !categoria.value) return;
-  const destinos = await api('fornecedores', { categoria: categoria.value, cidade: cidade.value });
+  const categorias = new Set(itensCotacao.length ? itensCotacao.map(i => i.categoria) : [categoria.value]);
+  const listas = await Promise.all([...categorias].map(cat => api('fornecedores', { categoria: cat, cidade: cidade.value })));
   if (pedido !== consulta) return;
-  fornecedor.replaceChildren(new Option(destinos.length ? 'Fornecedores da região' : 'Nenhum fornecedor disponível', destinos.length ? '*' : ''));
+  const destinos = [...new Map(listas.flat().map(item => [item.id, item])).values()];
+  fornecedor.replaceChildren(new Option(destinos.length ? 'Escolha quem vai receber' : 'Nenhum fornecedor disponível', ''));
+  if (destinos.length) fornecedor.add(new Option('Fornecedores da região', '*'));
   for (const item of destinos) fornecedor.add(new Option(item.nome, item.id));
-  if (destinos.some(item => item.id === anterior)) fornecedor.value = anterior;
-  solicitar.disabled = !destinos.length || !itensCotacao.length;
+  if (anterior === '*' && destinos.length || destinos.some(item => item.id === anterior)) fornecedor.value = anterior;
+  solicitar.disabled = !fornecedor.value || !itensCotacao.length;
   if (produto.value.trim().length >= 2) agendarBusca();
 }
 
@@ -154,7 +157,7 @@ function limparEditor() {
 
 function mostrarItens() {
   $('itens-cotacao').replaceChildren(...itensCotacao.map((item, indice) => {
-    const linha = elemento('li', descreverItem(item) + ' ');
+    const linha = elemento('li', (item.categoriaNome ? item.categoriaNome + ' · ' : '') + descreverItem(item) + ' ');
     const editar = elemento('button', 'Editar');
     const excluir = elemento('button', 'Excluir');
     editar.type = excluir.type = 'button';
@@ -162,6 +165,7 @@ function mostrarItens() {
     excluir.setAttribute('aria-label', 'Excluir ' + item.produto);
     editar.onclick = () => {
       indiceEdicao = indice;
+      categoria.value = item.categoria;
       produto.value = item.produto;
       quantidade.value = item.quantidade;
       unidade.value = item.unidade;
@@ -172,11 +176,12 @@ function mostrarItens() {
       $('cancelar-item').hidden = false;
       produto.focus();
     };
-    excluir.onclick = () => {
+    excluir.onclick = executar(async () => {
       itensCotacao.splice(indice, 1);
       limparEditor();
       mostrarItens();
-    };
+      await listarDestinos();
+    });
     linha.append(editar, excluir);
     return linha;
   }));
@@ -195,7 +200,8 @@ function descreverCotacao(itens, observacao) {
 }
 
 $('cancelar-item').onclick = limparEditor;
-$('adicionar-item').onclick = executar(() => {
+fornecedor.onchange = () => { solicitar.disabled = !fornecedor.value || !itensCotacao.length; };
+$('adicionar-item').onclick = executar(async () => {
   if (!produto.value.trim()) { produto.focus(); throw new Error('Informe o nome do produto.'); }
   if (!quantidade.value || !quantidade.checkValidity()) {
     quantidade.focus();
@@ -203,12 +209,13 @@ $('adicionar-item').onclick = executar(() => {
   }
   const item = { produto: produto.value.trim(), quantidade: quantidade.valueAsNumber,
     unidade: unidade.value.trim(), medidas: medidas.value.trim(), unidadeCatalogo: unidade.readOnly,
-    variacao: variacaoCatalogo };
+    variacao: variacaoCatalogo, categoria: categoria.value, categoriaNome: categoria.selectedOptions[0]?.textContent };
   if (indiceEdicao < 0) itensCotacao.push(item);
   else itensCotacao[indiceEdicao] = item;
   limparEditor();
   mostrarItens();
   produto.focus();
+  await listarDestinos();
 });
 
 async function listarMeusPedidos() {
@@ -216,6 +223,7 @@ async function listarMeusPedidos() {
   const pedidos = await api('meusPedidos');
   if (ativa !== sessao) return;
   const grupos = new Map();
+  const lotes = new Map();
   const bloqueados = new Set(pedidos.filter(item => item.versao || item.status_venda).map(item => item.codigo));
   let novas = 0;
   for (const item of pedidos) {
@@ -274,15 +282,19 @@ async function listarMeusPedidos() {
         bloco.append(editar);
       }
       grupos.set(item.codigo, bloco);
+      if (item.lote && item.lote !== item.codigo) {
+        if (!lotes.has(item.lote)) lotes.set(item.lote, []);
+        lotes.get(item.lote).push(bloco);
+      }
     }
     const resposta = elemento('article', '');
     resposta.append(elemento('h3', item.nome_fornecedor));
     resposta.append(elemento('p', item.versao
       ? 'Materiais ' + moeda.format(item.preco_centavos / 100) + ' · frete ' + moeda.format(item.frete_centavos / 100) + ' · ' + item.prazo_dias + ' dia(s)'
       : 'Aguardando resposta'));
-    if (item.precos_itens_json && item.itens_json) {
+    if (item.precos_itens_json && item.itens_cotados_json) {
       const precos = JSON.parse(item.precos_itens_json);
-      for (const [i, produto] of JSON.parse(item.itens_json).entries()) {
+      for (const [i, produto] of JSON.parse(item.itens_cotados_json).entries()) {
         resposta.append(elemento('p', produto.produto + ' · ' + moeda.format(precos[i] / 100)));
       }
     }
@@ -321,7 +333,15 @@ async function listarMeusPedidos() {
   if (novas) navigator.setAppBadge?.(novas).catch(() => {});
   else navigator.clearAppBadge?.().catch(() => {});
   $('contador').textContent = novas ? '· ' + novas + (novas === 1 ? ' nova resposta' : ' novas respostas') : '';
-  $('pedidos').replaceChildren(...(grupos.size ? grupos.values() : [elemento('p', 'Nenhuma cotação registrada.')]));
+  const agrupados = new Map();
+  for (const [lote, partes] of lotes) {
+    const pai = elemento('article', '');
+    pai.append(elemento('h3', 'Pedido · ' + lote), ...partes);
+    agrupados.set(partes[0], pai);
+    for (const parte of partes.slice(1)) agrupados.set(parte, null);
+  }
+  const cards = [...grupos.values()].map(bloco => agrupados.has(bloco) ? agrupados.get(bloco) : bloco).filter(Boolean);
+  $('pedidos').replaceChildren(...(cards.length ? cards : [elemento('p', 'Nenhuma cotação registrada.')]));
 }
 
 const rotuloVenda = {
@@ -452,7 +472,7 @@ async function listarPedidosLoja() {
       }
       await api('responder', {
         codigo: item.codigo, fornecedor: loja, versao: item.versao,
-        materiaisCotados: item.materiais,
+        materiaisCotados: item.lote ? null : item.materiais, revisaoItens: item.revisao_itens,
         precoCentavos, precosItens, freteCentavos: lerCentavos(frete), prazoDias: prazo.valueAsNumber,
       });
       $('estado').textContent = 'Orçamento registrado.';
@@ -472,17 +492,28 @@ form.onsubmit = executar(async () => {
   const materiais = descreverCotacao(itensCotacao, observacao);
   if (materiais.length > 1000) throw new Error('Encurte a descrição dos itens ou a observação para enviar a cotação.');
   solicitar.disabled = true;
+  form.inert = true;
   let pedido;
   try {
-    pedido = await api('criar', {
-      categoria: categoria.value, cidade: cidade.value, materiais, itens: itensCotacao,
+    const dados = {
+      cidade: cidade.value, observacao, itens: itensCotacao.map(item => ({ ...item })),
       fornecedor: destino === '*' ? null : destino,
-    });
-  } catch (erro) {
+    };
+    pedido = await api('distribuir', dados);
+    if (!pedido.codigo) {
+      const nomes = pedido.semDestino.map(item => item.produto).join(', ');
+      if (pedido.semDestino.length === itensCotacao.length) {
+        throw new Error('Nenhuma loja selecionada tem os itens no catálogo: ' + nomes);
+      }
+      if (!window.confirm('Estes itens ficaram sem fornecedor: ' + nomes + '. Enviar apenas os demais?')) return;
+      pedido = await api('distribuir', { ...dados, aceitarSemDestino: pedido.semDestino.map(item => item.indice) });
+      if (!pedido.codigo) throw new Error('A disponibilidade mudou. Confira os itens e tente novamente.');
+    }
+  } finally {
+    form.inert = false;
     mostrarItens();
-    throw erro;
   }
-  $('estado').textContent = pedido.codigo + ' · ' + pedido.totalFornecedores + ' fornecedor(es).';
+  $('estado').textContent = pedido.codigo + ' · ' + pedido.codigos.length + ' cotação(ões) enviada(s).';
   itensCotacao.length = 0;
   form.elements.observacao.value = '';
   mostrarItens();
