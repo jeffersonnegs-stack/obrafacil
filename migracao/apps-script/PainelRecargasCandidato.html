@@ -13,7 +13,7 @@
 <body>
   <main>
     <h1>Recarga de teste</h1>
-    <p>Conta fictícia do ambiente candidato.</p>
+    <p>Simulação de Pix para a conta de teste. Nenhum dinheiro será movimentado.</p>
     <form>
       <label>Referência de teste
         <input name="referencia" value="TESTE-RECARGA-MANUAL-01" maxlength="66" required>
@@ -21,28 +21,43 @@
       <label>Créditos
         <input name="creditos" type="number" min="1" max="20" step="1" value="2" required>
       </label>
-      <button type="submit">Registrar recarga fictícia</button>
+      <button type="submit">Solicitar recarga de teste</button>
+      <button type="button" id="confirmar">Confirmar Pix simulado</button>
     </form>
     <p role="status"></p>
   </main>
   <script>
     const form = document.querySelector('form');
-    const button = form.querySelector('button');
+    const botoes = [...form.querySelectorAll('button')];
     const status = document.querySelector('[role="status"]');
+
+    function executarRecarga(confirmar) {
+      if (!form.elements.referencia.reportValidity() || (!confirmar && !form.elements.creditos.reportValidity())) return;
+      const referencia = form.elements.referencia.value.trim();
+      botoes.forEach(botao => { botao.disabled = true; });
+      status.textContent = confirmar ? 'Confirmando Pix simulado…' : 'Criando recarga de teste…';
+      const chamada = google.script.run.withSuccessHandler(resultado => {
+        botoes.forEach(botao => { botao.disabled = false; });
+        if (confirmar) {
+          status.textContent = resultado.jaRegistrada
+            ? 'Pix já confirmado. O saldo foi preservado.'
+            : 'Pix simulado confirmado. Créditos liberados.';
+        } else {
+          status.textContent = resultado.confirmada ? 'Recarga já confirmada.' : 'Aguardando Pix simulado.';
+        }
+      }).withFailureHandler(() => {
+        botoes.forEach(botao => { botao.disabled = false; });
+        status.textContent = 'Operação recusada. Confira a referência e a quantidade.';
+      });
+      if (confirmar) chamada.confirmarRecargaCandidata(referencia);
+      else chamada.solicitarRecargaCandidata(referencia, form.elements.creditos.valueAsNumber);
+    }
+
     form.addEventListener('submit', event => {
       event.preventDefault();
-      button.disabled = true;
-      status.textContent = 'Verificando recarga…';
-      google.script.run.withSuccessHandler(resultado => {
-        button.disabled = false;
-        status.textContent = resultado.jaRegistrada
-          ? 'Recarga já registrada. O saldo foi preservado.'
-          : 'Recarga fictícia registrada.';
-      }).withFailureHandler(() => {
-        button.disabled = false;
-        status.textContent = 'Recarga recusada. Confira a referência e a quantidade.';
-      }).registrarRecargaManualCandidata(form.elements.referencia.value.trim(), form.elements.creditos.valueAsNumber);
+      executarRecarga(false);
     });
+    document.getElementById('confirmar').addEventListener('click', () => executarRecarga(true));
   </script>
 </body>
 </html>
