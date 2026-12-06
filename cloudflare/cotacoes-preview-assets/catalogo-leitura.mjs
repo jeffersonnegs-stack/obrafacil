@@ -4,7 +4,7 @@ const maximoPaginas = 12;
 const de = nome => new URL(nome, recursos).href;
 
 async function prepararOCR() {
-  const { createWorker } = await import(de('tesseract.mjs'));
+  const { default: { createWorker } } = await import(de('tesseract.mjs'));
   return createWorker('por', 1, {
     workerPath: de('ocr-worker.js'),
     corePath: recursos.href,
