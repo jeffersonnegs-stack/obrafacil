@@ -69,28 +69,12 @@
       <div class="sel-desc">Acesse leads e encontre novos clientes</div>
     </div>
   </div>
-  <div id="cards-fratelli" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%;max-width:400px;margin-top:12px">
-  <a id="atalho-cotar-piloto" class="sel-card" style="min-width:0;display:flex;flex-direction:column;justify-content:center;padding:12px 8px;text-decoration:none;overflow-wrap:anywhere" href="https://script.google.com/macros/s/AKfycbwmmDdtEQxnDN2QW-OC84mOStwkJONgwmByTRovHoh3bikaxJIn651b516NlCXL9Ww/exec?visao=cliente-piloto" target="_blank" rel="noopener noreferrer">
-    <span class="sel-titulo">Cotar materiais</span>
-    <span class="sel-desc">Montar uma lista e pedir orçamento à Fratelli</span>
-  </a>
-  <a id="atalho-pedidos-piloto" class="sel-card" style="min-width:0;display:flex;flex-direction:column;justify-content:center;padding:12px 8px;text-decoration:none;overflow-wrap:anywhere" href="https://script.google.com/macros/s/AKfycbwmmDdtEQxnDN2QW-OC84mOStwkJONgwmByTRovHoh3bikaxJIn651b516NlCXL9Ww/exec?visao=meus-pedidos" target="_blank" rel="noopener noreferrer">
-    <span class="sel-titulo">Meus pedidos</span>
-    <span class="sel-desc">Consultar orçamentos da Fratelli</span>
-  </a>
-  </div>
-  <a class="sel-card" href="https://obrafacil-cotacoes.lopcos.workers.dev/"
+  <a class="sel-card" href="https://obrafacil-cotacoes-previa.lopcos.workers.dev/"
      style="display:block;width:100%;max-width:400px;margin-top:12px;text-decoration:none">
     <span class="sel-titulo">Cotações de materiais</span>
     <span class="sel-desc">Solicite cotações, acompanhe os pedidos e responda pelo painel do fornecedor</span>
   </a>
-  <section id="avisos-pedidos-piloto" hidden aria-label="Avisos de Meus Pedidos">
-    <div id="avisos-pedidos-google"></div>
-    <button type="button" id="avisos-pedidos-ativar" hidden>Ativar avisos de Meus Pedidos</button>
-    <button type="button" id="avisos-pedidos-copiar" hidden>Copiar código do aparelho</button>
-    <p id="avisos-pedidos-estado" role="status"></p>
-  </section>
-  <div class="sel-rodape">ObraFácil • Itapetininga • SP</div>
+  <div class="sel-rodape">Prévia do ObraFácil • Itapetininga • SP</div>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════
@@ -267,7 +251,7 @@
 
     <div class="login-rodape">
       Dúvidas? Fale conosco:<br>
-      <a class="wpp-link" href="https://wa.me/5511971776347?text=Ola!+Quero+me+cadastrar+no+ObraFacil" target="_blank" rel="noopener">
+      <a class="wpp-link" hidden href="#" target="_blank" rel="noopener">
         📲 WhatsApp ObraFácil
       </a>
     </div>
@@ -486,6 +470,6 @@
 })();
 </script>
 
-<script type="module" src="js/app-avisos-pedidos.mjs"></script>
+
 </body>
 </html>
