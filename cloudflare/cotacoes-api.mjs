@@ -1,3 +1,4 @@
+import * as cobranca from './cotacoes-cobranca.mjs';
 import { importarCatalogo, consultarCatalogo, duvidasFornecedor } from './cotacoes-catalogo.mjs';
 import * as comissoes from './cotacoes-comissoes.mjs';
 import * as cotacoes from './cotacoes-previa.mjs';
@@ -102,6 +103,15 @@ export function criarApiCotacoes(verificarIdentidade) {
           const pedido = await cotacoes.editarCotacao(db, conta, dados);
           return pedido ? json(pedido)
             : json({ erro: 'A cotação foi atualizada ou já recebeu resposta. Recarregue seus pedidos.' }, 409);
+        }
+        case 'acertoSemanal':
+          return json(await cobranca.resumirAcerto(db, conta));
+        case 'registrarCobranca':
+        case 'confirmarPagamento':
+        case 'encerrarCobranca': {
+          if (!texto(codigo, 80) || !texto(fornecedor, 80)) throw new TypeError();
+          const registro = await cobranca[acao](db, conta, dados);
+          return registro ? json(registro) : json({ erro: 'Ação indisponível para este pedido.' }, 409);
         }
         case 'vendas':
           return json(await comissoes.listarVendas(db, conta));

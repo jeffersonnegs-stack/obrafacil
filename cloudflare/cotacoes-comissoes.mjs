@@ -10,7 +10,7 @@ const gestor = `
 export async function sinalizarVenda(db, conta, { codigo, fornecedor, versao = null }) {
   if (versao !== null && (!Number.isSafeInteger(versao) || versao < 1)) throw new TypeError('Versão inválida.');
   const { meta } = await db.prepare(`
-    INSERT INTO cotacao_vendas (codigo, fornecedor, lajes_centavos, ferragens_centavos, frete_centavos, itens_vendidos_json)
+    INSERT INTO cotacao_vendas (codigo, fornecedor, lajes_centavos, ferragens_centavos, frete_centavos, itens_vendidos_json, fluxo_cobranca)
     SELECT d.codigo, d.fornecedor, d.lajes_cotadas_centavos, d.ferragens_cotadas_centavos, d.frete_centavos,
       CASE WHEN d.precos_itens_json IS NOT NULL THEN (
         SELECT json_group_array(json_object('produto', produto, 'preco', preco, 'taxa', taxa))
@@ -26,7 +26,7 @@ export async function sinalizarVenda(db, conta, { codigo, fornecedor, versao = n
           FROM json_each(${itensDoDestino}) i JOIN json_each(d.precos_itens_json) preco ON preco.key = i.key
           ORDER BY i.key
         )
-      ) END
+      ) END, 1
     FROM cotacao_destinos d
     JOIN cotacoes p ON p.codigo = d.codigo
     JOIN cotacao_regras_comissao r ON r.fornecedor = d.fornecedor
@@ -66,7 +66,7 @@ export async function confirmarVenda(db, conta, dados) {
         comissao_centavos = (SELECT SUM(CAST(((value ->> '$.preco') * (value ->> '$.taxa') + 5000) / 10000 AS INTEGER))
           FROM json_each(itens_vendidos_json)),
         confirmada_em = CURRENT_TIMESTAMP
-      WHERE codigo = ? AND fornecedor = ? AND status = 'sinalizada' AND itens_vendidos_json IS NOT NULL
+      WHERE codigo = ? AND fornecedor = ? AND status = 'sinalizada' AND encerramento IS NULL AND itens_vendidos_json IS NOT NULL
         AND ${gestor}
       RETURNING comissao_centavos, status
     `).bind(codigo, fornecedor, conta).first();
@@ -82,7 +82,7 @@ export async function confirmarVenda(db, conta, dados) {
       confirmada_em = CURRENT_TIMESTAMP
     FROM cotacao_regras_comissao r
     WHERE cotacao_vendas.codigo = ?4 AND cotacao_vendas.fornecedor = ?5 AND r.fornecedor = ?5
-      AND status = 'sinalizada'
+      AND status = 'sinalizada' AND cotacao_vendas.encerramento IS NULL
       AND cotacao_vendas.itens_vendidos_json IS NULL
       AND (cotacao_vendas.lajes_centavos IS NULL OR
         (cotacao_vendas.lajes_centavos = ?1 AND cotacao_vendas.ferragens_centavos = ?2 AND cotacao_vendas.frete_centavos = ?3))
@@ -95,6 +95,7 @@ export async function receberComissao(db, conta, { codigo, fornecedor }) {
   return db.prepare(`
     UPDATE cotacao_vendas SET status = 'recebida', recebida_em = CURRENT_TIMESTAMP
     WHERE codigo = ? AND fornecedor = ? AND status = 'confirmada' AND ${gestor}
+      AND (fluxo_cobranca = 0 OR (pago_em IS NOT NULL AND entregue_em IS NOT NULL AND encerramento IS NULL))
     RETURNING status
   `).bind(codigo, fornecedor, conta).first();
 }
@@ -104,6 +105,7 @@ export async function confirmarEntrega(db, conta, { codigo, fornecedor }) {
     UPDATE cotacao_vendas
     SET entregue_em = COALESCE(entregue_em, CURRENT_TIMESTAMP)
     WHERE codigo = ? AND fornecedor = ? AND status IN ('confirmada', 'recebida')
+      AND (fluxo_cobranca = 0 OR (pago_em IS NOT NULL AND encerramento IS NULL))
       AND EXISTS (SELECT 1 FROM cotacoes p WHERE p.codigo = cotacao_vendas.codigo AND p.conta = ?)
     RETURNING entregue_em
   `).bind(codigo, fornecedor, conta).first();
