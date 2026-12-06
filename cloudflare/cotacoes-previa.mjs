@@ -159,7 +159,7 @@ export async function listarCotacoesCliente(db, conta) {
       f.id AS fornecedor, f.nome AS nome_fornecedor,
       d.preco_centavos, d.frete_centavos, d.prazo_dias, d.versao, p.itens_json, d.precos_itens_json,
       ${itensDoDestino} AS itens_cotados_json,
-      d.versao > d.lida AS nao_lida, v.status AS status_venda,
+      d.versao > d.lida AS nao_lida, v.status AS status_venda, v.entregue_em,
       r.fornecedor IS NOT NULL AS pode_sinalizar_venda
     FROM cotacoes p
     JOIN cotacao_categorias c ON c.id = p.categoria

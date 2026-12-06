@@ -95,7 +95,8 @@ export function criarApiCotacoes(verificarIdentidade) {
           return json(await comissoes.listarVendas(db, conta));
         case 'sinalizarVenda':
         case 'confirmarVenda':
-        case 'receberComissao': {
+        case 'receberComissao':
+        case 'confirmarEntrega': {
           if (!texto(codigo, 80) || !texto(fornecedor, 80)) throw new TypeError();
           const resultado = await comissoes[acao](db, conta, dados);
           return resultado ? json({ sucesso: true, ...resultado })

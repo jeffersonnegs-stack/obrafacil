@@ -98,3 +98,13 @@ export async function receberComissao(db, conta, { codigo, fornecedor }) {
     RETURNING status
   `).bind(codigo, fornecedor, conta).first();
 }
+
+export async function confirmarEntrega(db, conta, { codigo, fornecedor }) {
+  return db.prepare(`
+    UPDATE cotacao_vendas
+    SET entregue_em = COALESCE(entregue_em, CURRENT_TIMESTAMP)
+    WHERE codigo = ? AND fornecedor = ? AND status IN ('confirmada', 'recebida')
+      AND EXISTS (SELECT 1 FROM cotacoes p WHERE p.codigo = cotacao_vendas.codigo AND p.conta = ?)
+    RETURNING entregue_em
+  `).bind(codigo, fornecedor, conta).first();
+}

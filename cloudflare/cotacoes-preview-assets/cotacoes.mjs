@@ -312,7 +312,28 @@ async function listarMeusPedidos() {
       resposta.append(ler);
     }
     if (item.status_venda) {
-      resposta.append(elemento('p', rotuloVenda[item.status_venda]));
+      resposta.append(elemento('p', item.entregue_em ? 'Entregue' : (
+        item.status_venda === 'sinalizada' ? rotuloVenda[item.status_venda] : 'Compra confirmada · aguardando entrega'
+      )));
+      if (!item.entregue_em && ['confirmada', 'recebida'].includes(item.status_venda)) {
+        const entrega = elemento('button', 'Confirmar recebimento');
+        entrega.type = 'button';
+        const erroEntrega = elemento('p', '');
+        erroEntrega.setAttribute('role', 'status');
+        entrega.onclick = async () => {
+          entrega.disabled = true;
+          erroEntrega.textContent = '';
+          try {
+            await api('confirmarEntrega', { codigo: item.codigo, fornecedor: item.fornecedor });
+            await listarMeusPedidos();
+          } catch (erro) {
+            erroEntrega.textContent = erro.message;
+          } finally {
+            entrega.disabled = false;
+          }
+        };
+        resposta.append(entrega, erroEntrega);
+      }
     } else if (item.pode_sinalizar_venda && item.versao) {
       const fechar = elemento('button', 'Fechei com a loja');
       fechar.type = 'button';
@@ -709,6 +730,7 @@ const entrar = executar(async ({ credential }) => {
   $('fornecedor').hidden = !lojas.length;
   $('avisos').hidden = !(configuracao.firebase && configuracao.vapidKey && window.Notification && navigator.serviceWorker && window.firebase?.messaging?.isSupported());
   await Promise.all([listarDestinos(), listarMeusPedidos(), listarPedidosLoja(), listarVendas()]);
+  if (ativa === sessao && location.hash === '#meus') $('meus').focus();
 });
 
 async function iniciar() {
