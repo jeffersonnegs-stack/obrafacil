@@ -52,6 +52,14 @@ export function criarApiCotacoes(verificarIdentidade) {
           : await consultarCatalogo(db, conta, fornecedor, acao, codigo);
         return json(resultado, status);
       }
+      if (['criar', 'distribuir', 'editarCotacao'].includes(acao)) {
+        const loja = await db.prepare(`
+          SELECT 1 FROM cotacao_contas_fornecedores a
+          JOIN cotacao_fornecedores f ON f.id = a.fornecedor AND f.ativo = 1
+          WHERE a.conta = ? LIMIT 1
+        `).bind(conta).first();
+        if (loja) return json({ erro: 'Use uma conta de cliente ou profissional para solicitar cotações.' }, 403);
+      }
       switch (acao) {
         case 'ativarAvisos': {
           if (typeof dados.token !== 'string' || !/^[\w:-]{20,4096}$/.test(dados.token)) throw new TypeError();

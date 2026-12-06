@@ -224,18 +224,43 @@ $('adicionar-item').onclick = executar(async () => {
   await listarDestinos();
 });
 
-function mostrarTela() {
-  const historico = location.hash === '#meus';
-  $('area').classList.toggle('tela-historico', historico);
-  const temLoja = Boolean($('lojas').options.length);
-  $('nova-cotacao').hidden = historico;
-  $('meus').hidden = !historico;
-  $('fornecedor').hidden = historico || !temLoja;
-  $('link-cotacao').setAttribute('aria-current', historico ? 'false' : 'page');
-  $('link-pedidos').setAttribute('aria-current', historico ? 'page' : 'false');
+const abasFornecedor = ['recebidas', 'vendas-pos-venda', 'meu-catalogo', 'tire-duvidas'];
+
+function temPainelFornecedor() {
+  return Boolean($('lojas').options.length);
 }
 
-window.addEventListener('hashchange', mostrarTela);
+function mostrarTela() {
+  const rota = location.hash.slice(1);
+  const temLoja = temPainelFornecedor();
+  const historico = !temLoja && rota === 'meus';
+  const aba = abasFornecedor.includes(rota) ? rota : 'recebidas';
+  $('area').classList.toggle('tela-historico', historico);
+  $('area').classList.toggle('tela-loja', temLoja);
+  $('area').classList.toggle('loja-vendas', temLoja && aba === 'vendas-pos-venda');
+  $('nav-cliente').hidden = temLoja;
+  $('nova-cotacao').hidden = temLoja || historico;
+  $('meus').hidden = !historico;
+  $('fornecedor').hidden = !temLoja;
+  $('link-cotacao').setAttribute('aria-current', historico ? 'false' : 'page');
+  $('link-pedidos').setAttribute('aria-current', historico ? 'page' : 'false');
+  for (const id of abasFornecedor) {
+    $(id).hidden = id !== aba;
+    $('nav-fornecedor').querySelector('[href="#' + id + '"]').setAttribute('aria-current', id === aba ? 'page' : 'false');
+  }
+  return temLoja ? aba : null;
+}
+
+async function carregarAbaFornecedor(aba) {
+  if (aba === 'meu-catalogo') await listarArquivos();
+  else if (aba === 'tire-duvidas') await listarDuvidas();
+  else await listarPedidosLoja();
+}
+
+window.addEventListener('hashchange', executar(async () => {
+  const aba = mostrarTela();
+  if (contaAtiva && aba) await carregarAbaFornecedor(aba);
+}));
 
 function tituloPedido(titulo, codigo) {
   const linha = elemento('h3', titulo + ' ');
@@ -246,6 +271,7 @@ function tituloPedido(titulo, codigo) {
 }
 
 async function listarMeusPedidos() {
+  if (temPainelFornecedor()) return;
   const ativa = sessao;
   const pedidos = await api('meusPedidos');
   if (ativa !== sessao) return;
@@ -486,7 +512,23 @@ async function listarPedidosLoja() {
   if (!loja) return;
   const pedidos = await api('pedidosLoja', { fornecedor: loja });
   if (ativa !== sessao || loja !== $('lojas').value) return;
-  $('recebidos').replaceChildren(...pedidos.map(item => {
+  const abertas = pedidos.filter(item => !item.status_venda);
+  const vendas = pedidos.filter(item => item.status_venda);
+  $('vendas-loja').replaceChildren(...(vendas.length ? vendas.map(item => {
+    const card = elemento('article', '');
+    const materiais = elemento('p', item.materiais);
+    materiais.className = 'materiais-cotados';
+    const status = item.entregue_em ? 'Entregue' : item.status_venda === 'sinalizada'
+      ? 'Compra informada pelo cliente · aguardando confirmação'
+      : 'Compra confirmada · aguardando entrega';
+    card.append(tituloPedido(item.categoria, item.codigo), elemento('p', status),
+      elemento('p', [item.cidade, item.bairro].filter(Boolean).join(' · ')), materiais);
+    if (item.preco_centavos != null) card.append(elemento('p',
+      'Materiais ' + moeda.format(item.preco_centavos / 100) +
+      ' · frete ' + moeda.format(item.frete_centavos / 100) + ' · ' + item.prazo_dias + ' dia(s)'));
+    return card;
+  }) : [elemento('p', 'Nenhuma venda registrada para esta loja.')]));
+  $('recebidos').replaceChildren(...abertas.map(item => {
     const bloco = elemento('article', '');
     const materiais = elemento('p', item.materiais);
     materiais.className = 'materiais-cotados';
@@ -573,7 +615,8 @@ async function listarPedidosLoja() {
     bloco.append(resposta);
     return bloco;
   }));
-  if (!pedidos.length) $('recebidos').append(elemento('p', 'Nenhum pedido recebido.'));
+  if (!abertas.length) $('recebidos').append(elemento('p', 'Nenhuma cotação aberta para esta loja.'));
+  if (vendas.length && !$('vendas-pos-venda').hidden) await listarVendas();
 }
 
 form.onsubmit = executar(async () => {
@@ -646,11 +689,17 @@ function limparRevisao() {
   revisaoCatalogo.replaceChildren();
 }
 
+$('atualizar-loja').onclick = $('atualizar-vendas-loja').onclick = executar(listarPedidosLoja);
+
 $('lojas').onchange = executar(async () => {
   limparRevisao();
   $('enviar-duvida').reset();
   $('estado-duvidas').textContent = '';
-  await Promise.all([listarPedidosLoja(), listarArquivos(), listarDuvidas()]);
+  $('recebidos').replaceChildren();
+  $('vendas-loja').replaceChildren();
+  $('arquivos-catalogo').replaceChildren();
+  $('lista-duvidas').replaceChildren();
+  await carregarAbaFornecedor(mostrarTela());
 });
 
 const catalogo = (acao, dados) => api(acao, dados, '/api/cotacoes/catalogo');
@@ -781,10 +830,6 @@ async function listarDuvidas() {
     return card;
   }));
 }
-
-$('duvidas-fornecedor').ontoggle = executar(async () => {
-  if ($('duvidas-fornecedor').open) await listarDuvidas();
-});
 
 $('enviar-duvida').onsubmit = executar(async evento => {
   const formDuvida = evento.currentTarget;
@@ -923,6 +968,8 @@ function limparSessao() {
   $('vendas').replaceChildren();
   $('comissoes').hidden = true;
   $('recebidos').replaceChildren();
+  $('vendas-loja').replaceChildren();
+  $('lojas').replaceChildren();
   form.reset();
   itensCotacao.length = 0;
   limparEditor();
@@ -953,11 +1000,14 @@ async function abrirSessao(conta) {
   $('lojas').replaceChildren(...lojas.map(item => new Option(item.nome, item.id)));
   $('login').hidden = true;
   $('area').hidden = $('sair').hidden = false;
-  mostrarTela();
-  $('avisos').hidden = !(configuracao.firebase && configuracao.vapidKey && window.Notification && navigator.serviceWorker && window.firebase?.messaging?.isSupported());
-  await Promise.all([listarDestinos(), listarMeusPedidos(), listarPedidosLoja(), listarVendas()]);
-  if (lojas.length && ativa === sessao) await listarArquivos();
-  if (ativa === sessao && location.hash === '#meus') $('meus').focus();
+  const aba = mostrarTela();
+  if (aba) {
+    await Promise.all([carregarAbaFornecedor(aba), listarVendas()]);
+  } else {
+    $('avisos').hidden = !(configuracao.firebase && configuracao.vapidKey && window.Notification && navigator.serviceWorker && window.firebase?.messaging?.isSupported());
+    await Promise.all([listarDestinos(), listarMeusPedidos(), listarVendas()]);
+    if (ativa === sessao && location.hash === '#meus') $('meus').focus();
+  }
 }
 
 async function iniciar() {

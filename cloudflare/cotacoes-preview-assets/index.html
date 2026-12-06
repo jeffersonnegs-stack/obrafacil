@@ -49,20 +49,20 @@ details > form { margin-top: 14px }
 #itens-cotacao button { width: auto; margin: 4px 0 0 8px; padding: 4px 10px }
 #itens-cotacao button:last-child { background: white; color: #0b1f33; border: 1px solid currentColor }
 .materiais-cotados { white-space: pre-line; overflow-wrap: anywhere }
-nav[aria-label="Cotações e pedidos"] { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px }
-nav[aria-label="Cotações e pedidos"] a { padding: 8px 12px; border: 1px solid #e2e4e9; border-radius: 8px; background: white; color: #0b1f33 }
-nav[aria-label="Cotações e pedidos"] a[aria-current="page"] { border-color: #ff8c00; background: #fff0dd; font-weight: 700 }
-#area.tela-historico #comissoes { display: none }
+.navegacao-painel { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px }
+.navegacao-painel a { padding: 8px 12px; border: 1px solid #e2e4e9; border-radius: 8px; background: white; color: #0b1f33 }
+.navegacao-painel a[aria-current="page"] { border-color: #ff8c00; background: #fff0dd; font-weight: 700 }
+#area.tela-historico #comissoes, #area.tela-loja:not(.loja-vendas) #comissoes { display: none }
 .codigo-pedido { display: inline-block; max-width: 100%; border-radius: 6px; padding: 3px 8px; background: #fff0dd; color: #0b1f33; font: 700 .9rem/1.5 ui-monospace, monospace; overflow-wrap: anywhere; vertical-align: middle }
 #revisao-catalogo article { display: grid; gap: 8px }
 #revisao-catalogo article button { width: fit-content }
-#duvidas-fornecedor summary, #duvidas-gestor summary { margin-bottom: 10px }
-#duvidas-fornecedor article, #duvidas-gestor article { overflow-wrap: anywhere; white-space: pre-wrap }
+#tire-duvidas summary, #duvidas-gestor summary { margin-bottom: 10px }
+#tire-duvidas article, #duvidas-gestor article { overflow-wrap: anywhere; white-space: pre-wrap }
 </style>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js" defer></script>
-<script type="module" src="./cotacoes.mjs?v=catalogo-e-duvidas"></script>
+<script type="module" src="./cotacoes.mjs?v=painel-fornecedor"></script>
 </head>
 <body>
 <header><strong>ObraFácil</strong> · Prévia de cotações<br><a href="https://previa-obrafacil-completo.obrafacil-previa.pages.dev/">Voltar à prévia do ObraFácil</a></header>
@@ -70,7 +70,7 @@ nav[aria-label="Cotações e pedidos"] a[aria-current="page"] { border-color: #f
 <section><h1>Cotações</h1><p>Entre com sua conta Google para acessar suas cotações.</p><div id="login"></div>
 <button id="sair" type="button" hidden>Sair ou trocar conta</button><p id="estado" role="status"></p></section>
 <div id="area" hidden>
-<nav aria-label="Cotações e pedidos">
+<nav id="nav-cliente" class="navegacao-painel" aria-label="Cotações e pedidos" hidden>
 <a id="link-cotacao" href="#nova-cotacao">Cotações de materiais</a>
 <a id="link-pedidos" href="#meus">Meus Pedidos</a>
 </nav>
@@ -106,8 +106,25 @@ nav[aria-label="Cotações e pedidos"] a[aria-current="page"] { border-color: #f
 </details>
 </section>
 <section id="fornecedor" hidden><h2>Painel do fornecedor</h2>
-<label>Minha loja ou fábrica<select id="lojas"></select></label><div id="recebidos"></div>
-<details><summary>Meu catálogo</summary>
+<label>Minha loja ou fábrica<select id="lojas"></select></label>
+<nav id="nav-fornecedor" class="navegacao-painel" aria-label="Painel do fornecedor">
+<a href="#recebidas">Cotações recebidas</a>
+<a href="#vendas-pos-venda">Vendas e pós-venda</a>
+<a href="#meu-catalogo">Meu catálogo</a>
+<a href="#tire-duvidas">Tire suas dúvidas</a>
+</nav>
+<div id="recebidas">
+<h3>Cotações recebidas</h3>
+<button id="atualizar-loja" type="button">Atualizar cotações</button>
+<div id="recebidos"></div>
+</div>
+<div id="vendas-pos-venda" hidden>
+<h3>Vendas e pós-venda</h3>
+<button id="atualizar-vendas-loja" type="button">Atualizar vendas</button>
+<div id="vendas-loja"></div>
+</div>
+<div id="meu-catalogo" hidden>
+<h3>Meu catálogo</h3>
 <p>Importe um CSV, PDF ou foto JPG/PNG. Confira os produtos antes de salvar. Arquivos PDF e fotos de até 1 MB.</p>
 <a href="./modelo-produtos.csv" download>Baixar modelo CSV</a>
 <p id="categorias-catalogo"></p>
@@ -120,8 +137,9 @@ nav[aria-label="Cotações e pedidos"] a[aria-current="page"] { border-color: #f
 <h3>Arquivos guardados</h3>
 <button id="atualizar-arquivos" type="button">Atualizar arquivos</button>
 <div id="arquivos-catalogo"></div>
-</details>
-<details id="duvidas-fornecedor"><summary>Tire suas dúvidas</summary>
+</div>
+<div id="tire-duvidas" hidden>
+<h3>Tire suas dúvidas</h3>
 <details><summary>Como cadastro meus produtos?</summary><p>Em Meu catálogo, selecione o arquivo, revise os nomes, categorias e unidades e confirme a importação.</p></details>
 <details><summary>Como atualizo um produto?</summary><p>Na importação, use o mesmo código do produto existente.</p></details>
 <details><summary>Como respondo a uma cotação?</summary><p>No painel, escolha a loja e preencha os valores dos itens, o frete e o prazo. Depois envie o orçamento.</p></details>
@@ -131,7 +149,7 @@ nav[aria-label="Cotações e pedidos"] a[aria-current="page"] { border-color: #f
 </form>
 <p id="estado-duvidas" role="status"></p>
 <div id="lista-duvidas"></div>
-</details></section>
+</div></section>
 </div>
 </main>
 </body>
