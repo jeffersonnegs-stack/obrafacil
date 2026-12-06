@@ -142,8 +142,18 @@ export function criarApiCotacoes(verificarIdentidade) {
           const { status, dados: resultado } = await duvidasFornecedor(db, conta, acao, dados);
           return json(resultado, status);
         }
-        case 'meusPedidos':
-          return json(await cotacoes.listarCotacoesCliente(db, conta));
+        case 'meusPedidos': {
+          const pedidos = await cotacoes.listarCotacoesCliente(db, conta);
+          let contatos;
+          try { contatos = new Map(Object.entries(JSON.parse(env.COTACOES_WHATSAPP_LOJAS ?? '{}'))); }
+          catch { contatos = new Map(); }
+          return json(pedidos.map(pedido => {
+            const numero = contatos.get(pedido.fornecedor);
+            if (!pedido.status_venda || pedido.encerramento || pedido.entregue_em ||
+                typeof numero !== 'string' || !/^55[1-9][0-9]9[0-9]{8}$/.test(numero)) return pedido;
+            return { ...pedido, whatsapp_loja: numero };
+          }));
+        }
         case 'minhasLojas': {
           const { results } = await db.prepare(`
             SELECT f.id, f.nome FROM cotacao_fornecedores f

@@ -369,6 +369,16 @@ async function listarMeusPedidos() {
       else resposta.append(elemento('p', item.entregue_em ? 'Entregue' : (
         item.status_venda === 'sinalizada' ? rotuloVenda[item.status_venda] : 'Compra confirmada · aguardando entrega'
       )));
+
+      if (item.whatsapp_loja) {
+        const conversa = elemento('a', 'Conversar com a loja no WhatsApp');
+        const url = new URL('https://wa.me/' + item.whatsapp_loja);
+        url.searchParams.set('text', 'Olá! Gostaria de falar sobre o pedido ' + item.codigo + ' do ObraFácil.');
+        conversa.href = url.href;
+        conversa.target = '_blank';
+        conversa.rel = 'noopener noreferrer';
+        resposta.append(conversa);
+      }
       if (!item.entregue_em && ['confirmada', 'recebida'].includes(item.status_venda) &&
           (!item.fluxo_cobranca || (item.pago_em && !item.encerramento))) {
         const entrega = elemento('button', 'Confirmar recebimento');
