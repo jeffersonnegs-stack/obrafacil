@@ -241,6 +241,10 @@ function mostrarTela() {
   $('cadastro-loja').hidden = !cadastro;
   $('painel-administrador').hidden = !administradorAtivo;
   $('gestao-cadastros-loja').hidden = rota === 'administracao-vendas';
+  const abaAdministrativa = rota === 'administracao-vendas' ? rota : 'administracao';
+  $('nav-administrador').querySelectorAll('a[href^="#"]').forEach(link => {
+    link.setAttribute('aria-current', link.hash.slice(1) === abaAdministrativa ? 'page' : 'false');
+  });
   const aba = abasFornecedor.includes(rota) ? rota : 'recebidas';
   $('area').classList.toggle('tela-historico', historico);
   $('area').classList.toggle('tela-loja', temLoja);

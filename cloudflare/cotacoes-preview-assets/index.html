@@ -57,11 +57,38 @@ details > form { margin-top: 14px }
 #revisao-catalogo article button { width: fit-content }
 #tire-duvidas summary, #duvidas-gestor summary { margin-bottom: 10px }
 #tire-duvidas article, #duvidas-gestor article { overflow-wrap: anywhere; white-space: pre-wrap }
+main:has(#painel-administrador:not([hidden])) { max-width: 1200px; padding: clamp(12px, 3vw, 36px) }
+#painel-administrador, #area:has(#painel-administrador:not([hidden])) #comissoes {
+  background: #f6f8fa; color: #17344b; padding: clamp(16px, 3vw, 32px);
+  border-radius: 20px; font-size: 22px;
+}
+#painel-administrador > h2 { font-size: clamp(30px, 4.5vw, 46px); line-height: 1.15; margin-bottom: 22px }
+#nav-administrador { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; margin-bottom: 24px }
+#nav-administrador a {
+  --acento: #0c7267;
+  display: flex; flex-direction: column; justify-content: center; gap: 5px;
+  min-height: 112px; padding: 16px 18px; text-decoration: none; line-height: 1.3;
+  border: 1px solid #cad6df; border-top: 5px solid var(--acento); border-radius: 16px;
+  background: white; box-shadow: 0 5px 16px #0b1f3310; overflow-wrap: anywhere;
+}
+#nav-administrador a:nth-child(2) { --acento: #9e4d0c }
+#nav-administrador a:nth-child(3) { --acento: #53519a }
+#nav-administrador a:hover, #nav-administrador a[aria-current="page"] { background: #fff2df; border-color: var(--acento) }
+#nav-administrador a:focus-visible { outline: 3px solid #0c7267; outline-offset: 3px }
+#nav-administrador small { color: #3b5266; font-size: 17px }
+#gestao-cadastros-loja, #sem-gestao-vendas {
+  padding: clamp(14px, 2.5vw, 24px); border: 1px solid #d6e1e8; border-radius: 16px; background: #fff;
+}
+#painel-administrador article { overflow-wrap: anywhere }
+@media (max-width: 540px) {
+  #nav-administrador { gap: 10px }
+  #nav-administrador a { min-height: 92px }
+}
 </style>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js" defer></script>
-<script type="module" src="./cotacoes.mjs?v=cadastro-painel-oficial"></script>
+<script type="module" src="./cotacoes.mjs?v=cards-administracao"></script>
 </head>
 <body>
 <header><strong>ObraFácil</strong> · Cotações de materiais<br><a href="https://jeffersonnegs-stack.github.io/obrafacil/">Voltar ao ObraFácil</a></header>
@@ -85,10 +112,10 @@ details > form { margin-top: 14px }
 </section>
 <section id="painel-administrador" hidden>
 <h2>Painel administrativo</h2>
-<nav class="navegacao-painel" aria-label="Áreas administrativas">
-<a href="#administracao">Fornecedores</a>
-<a href="#administracao-vendas">Vendas e comissões</a>
-<a href="https://script.google.com/macros/s/AKfycbyjOd_iWfpzzGQ-dgpjtPauxl0cgg2m73ZgzXww-0XS/dev" target="_blank" rel="noopener noreferrer">Leads, profissionais, obras e recargas (homologação)</a>
+<nav id="nav-administrador" class="navegacao-painel" aria-label="Áreas administrativas">
+<a href="#administracao"><strong>Fornecedores</strong><small>Consultar e aprovar cadastros</small></a>
+<a href="#administracao-vendas"><strong>Vendas e comissões</strong><small>Acompanhar pedidos e acertos</small></a>
+<a href="https://script.google.com/macros/s/AKfycbyjOd_iWfpzzGQ-dgpjtPauxl0cgg2m73ZgzXww-0XS/dev" target="_blank" rel="noopener noreferrer"><strong>Leads, profissionais e obras</strong><small>Consultas e recargas na homologação</small></a>
 </nav>
 <div id="gestao-cadastros-loja">
 <h3>Cadastros de fornecedores</h3>
