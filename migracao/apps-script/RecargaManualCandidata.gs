@@ -37,17 +37,39 @@ function buscarRecargaCandidata_(recargas, id, referencia) {
   return { linha, numero: indice + 2 };
 }
 
-function solicitarRecargaCandidata(referencia, creditos) {
-  if (!Number.isSafeInteger(creditos) || creditos < 1 || creditos > 20) {
-    throw new Error('Informe de 1 a 20 créditos.');
+const PACOTES_RECARGA_CANDIDATA = Object.freeze({
+  'teste-2': Object.freeze({ creditos: 2, centavos: 200 }),
+  'teste-5': Object.freeze({ creditos: 5, centavos: 500 }),
+});
+
+function listarRecargasCandidatas() {
+  return comPlanilhaRecargasCandidata_((recargas, id) => ({
+    pacotes: Object.entries(PACOTES_RECARGA_CANDIDATA).map(([codigo, pacote]) => ({ codigo, ...pacote })),
+    recargas: recargas.getDataRange().getValues().slice(1)
+      .filter(linha => linha[1] === id && typeof linha[3] === 'boolean')
+      .reverse()
+      .slice(0, 50)
+      .map(([referencia, , creditos, confirmada, centavos]) => ({
+        referencia, creditos, confirmada, centavos: Number.isSafeInteger(centavos) ? centavos : null,
+      })),
+  }));
+}
+
+function solicitarRecargaCandidata(referencia, codigoPacote) {
+  if (typeof codigoPacote !== 'string' ||
+      !Object.prototype.hasOwnProperty.call(PACOTES_RECARGA_CANDIDATA, codigoPacote)) {
+    throw new Error('Selecione um pacote de teste.');
   }
+  const { creditos, centavos } = PACOTES_RECARGA_CANDIDATA[codigoPacote];
   return comPlanilhaRecargasCandidata_((recargas, id) => {
     const existente = buscarRecargaCandidata_(recargas, id, referencia);
     if (existente) {
-      if (existente.linha[2] !== creditos) throw new Error('Referência já usada com outra quantidade.');
+      if (existente.linha[2] !== creditos || existente.linha[4] !== centavos) {
+        throw new Error('Referência já usada com outro pacote.');
+      }
       return { confirmada: existente.linha[3] === true };
     }
-    recargas.appendRow([referencia, id, creditos, false]);
+    recargas.appendRow([referencia, id, creditos, false, centavos]);
     return { confirmada: false };
   });
 }

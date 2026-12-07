@@ -18,46 +18,68 @@
       <label>Referência de teste
         <input name="referencia" value="TESTE-RECARGA-MANUAL-01" maxlength="66" required>
       </label>
-      <label>Créditos
-        <input name="creditos" type="number" min="1" max="20" step="1" value="2" required>
+      <label>Pacote de teste
+        <select name="pacote" required></select>
       </label>
-      <button type="submit">Solicitar recarga de teste</button>
-      <button type="button" id="confirmar">Confirmar Pix simulado</button>
+      <button type="submit" disabled>Solicitar recarga de teste</button>
     </form>
     <p role="status"></p>
+    <h2>Recargas de teste</h2>
+    <ul id="recargas"></ul>
   </main>
   <script>
     const form = document.querySelector('form');
-    const botoes = [...form.querySelectorAll('button')];
+    const lista = document.getElementById('recargas');
     const status = document.querySelector('[role="status"]');
+    const enviar = form.querySelector('button');
+    const moeda = new Intl.NumberFormat('pt-BR', {style:'currency',currency:'BRL'});
+    const valor = centavos => moeda.format(centavos / 100);
 
-    function executarRecarga(confirmar) {
-      if (!form.elements.referencia.reportValidity() || (!confirmar && !form.elements.creditos.reportValidity())) return;
-      const referencia = form.elements.referencia.value.trim();
-      botoes.forEach(botao => { botao.disabled = true; });
-      status.textContent = confirmar ? 'Confirmando Pix simulado…' : 'Criando recarga de teste…';
-      const chamada = google.script.run.withSuccessHandler(resultado => {
-        botoes.forEach(botao => { botao.disabled = false; });
-        if (confirmar) {
-          status.textContent = resultado.jaRegistrada
-            ? 'Pix já confirmado. O saldo foi preservado.'
-            : 'Pix simulado confirmado. Créditos liberados.';
-        } else {
-          status.textContent = resultado.confirmada ? 'Recarga já confirmada.' : 'Aguardando Pix simulado.';
-        }
-      }).withFailureHandler(() => {
-        botoes.forEach(botao => { botao.disabled = false; });
-        status.textContent = 'Operação recusada. Confira a referência e a quantidade.';
-      });
-      if (confirmar) chamada.confirmarRecargaCandidata(referencia);
-      else chamada.solicitarRecargaCandidata(referencia, form.elements.creditos.valueAsNumber);
+    function erro(falha) {
+      status.textContent = falha.message || 'Não foi possível concluir a operação.';
     }
 
-    form.addEventListener('submit', event => {
-      event.preventDefault();
-      executarRecarga(false);
-    });
-    document.getElementById('confirmar').addEventListener('click', () => executarRecarga(true));
+    function atualizar() {
+      google.script.run.withSuccessHandler(({pacotes, recargas}) => {
+        const escolhido = form.elements.pacote.value;
+        form.elements.pacote.replaceChildren(...pacotes.map(p =>
+          new Option(p.creditos + ' créditos · ' + valor(p.centavos) + ' fictícios', p.codigo)));
+        if (pacotes.some(p => p.codigo === escolhido)) form.elements.pacote.value = escolhido;
+        enviar.disabled = pacotes.length === 0;
+        lista.replaceChildren(...recargas.map(recarga => {
+          const linha = document.createElement('li');
+          linha.textContent = recarga.referencia + ' · ' + recarga.creditos + ' créditos · ' +
+            (recarga.centavos === null ? 'Valor não registrado' : valor(recarga.centavos) + ' fictícios') +
+            ' · ' + (recarga.confirmada ? 'Confirmada' : 'Aguardando Pix');
+          if (!recarga.confirmada) {
+            const confirmar = document.createElement('button');
+            confirmar.type = 'button';
+            confirmar.textContent = 'Confirmar Pix simulado';
+            confirmar.onclick = () => {
+              confirmar.disabled = true;
+              google.script.run.withSuccessHandler(resultado => {
+                status.textContent = resultado.jaRegistrada ? 'Recarga já confirmada.' : 'Créditos liberados.';
+                atualizar();
+              }).withFailureHandler(falha => { confirmar.disabled = false; erro(falha); })
+                .confirmarRecargaCandidata(recarga.referencia);
+            };
+            linha.append(' ', confirmar);
+          }
+          return linha;
+        }));
+      }).withFailureHandler(erro).listarRecargasCandidatas();
+    }
+
+    form.onsubmit = evento => {
+      evento.preventDefault();
+      enviar.disabled = true;
+      google.script.run.withSuccessHandler(resultado => {
+        status.textContent = resultado.confirmada ? 'Recarga já confirmada.' : 'Aguardando Pix simulado.';
+        atualizar();
+      }).withFailureHandler(falha => { enviar.disabled = false; erro(falha); })
+        .solicitarRecargaCandidata(form.elements.referencia.value.trim(), form.elements.pacote.value);
+    };
+    atualizar();
   </script>
 </body>
 </html>
