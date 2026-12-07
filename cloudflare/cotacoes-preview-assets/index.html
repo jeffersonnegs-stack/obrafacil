@@ -61,14 +61,42 @@ details > form { margin-top: 14px }
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js" defer></script>
-<script type="module" src="./cotacoes.mjs?v=administracao-cotacoes"></script>
+<script type="module" src="./cotacoes.mjs?v=cadastro-painel-oficial"></script>
 </head>
 <body>
 <header><strong>ObraFácil</strong> · Cotações de materiais<br><a href="https://jeffersonnegs-stack.github.io/obrafacil/">Voltar ao ObraFácil</a></header>
 <main>
 <section><h1>Cotações</h1><p>Entre com sua conta Google para acessar suas cotações.</p><div id="login"></div>
 <button id="sair" type="button" hidden>Sair ou trocar conta</button><p id="estado" role="status"></p></section>
+<p><a href="#cadastro-loja">Cadastrar minha loja ou fábrica</a></p>
 <div id="area" hidden>
+<section id="cadastro-loja" hidden>
+<h2>Cadastro de fornecedor</h2>
+<p>A solicitação usa a conta Google que está conectada. A loja recebe acesso ao painel após a aprovação.</p>
+<p id="estado-cadastro-loja" role="status"></p>
+<form id="form-cadastro-loja">
+<label>Nome da loja<input name="nome" maxlength="100" required></label>
+<label>Tipo<select name="tipo"><option value="loja">Loja</option><option value="fabrica">Fábrica</option></select></label>
+<label>WhatsApp comercial com DDD<input name="whatsapp" type="tel" maxlength="30" required></label>
+<label>Cidade atendida<input name="cidade" maxlength="80" required></label>
+<fieldset id="categorias-cadastro-loja"><legend>Categorias atendidas</legend><div></div></fieldset>
+<button>Enviar cadastro para aprovação</button>
+</form>
+</section>
+<section id="painel-administrador" hidden>
+<h2>Painel administrativo</h2>
+<nav class="navegacao-painel" aria-label="Áreas administrativas">
+<a href="#administracao">Fornecedores</a>
+<a href="#administracao-vendas">Vendas e comissões</a>
+<a href="https://script.google.com/macros/s/AKfycbyjOd_iWfpzzGQ-dgpjtPauxl0cgg2m73ZgzXww-0XS/dev" target="_blank" rel="noopener noreferrer">Leads, profissionais, obras e recargas (homologação)</a>
+</nav>
+<div id="gestao-cadastros-loja">
+<h3>Cadastros de fornecedores</h3>
+<button type="button" id="atualizar-cadastros-loja">Atualizar cadastros</button>
+<div id="lista-cadastros-loja"></div>
+</div>
+<p id="sem-gestao-vendas" hidden>Nenhuma loja vinculada à gestão de vendas.</p>
+</section>
 <nav id="nav-cliente" class="navegacao-painel" aria-label="Cotações e pedidos" hidden>
 <a id="link-cotacao" href="#nova-cotacao">Cotações de materiais</a>
 <a id="link-pedidos" href="#meus">Meus Pedidos</a>
@@ -95,7 +123,6 @@ details > form { margin-top: 14px }
 </form></section>
 <section id="meus" tabindex="-1" hidden><h2>Meus Pedidos <span id="contador"></span></h2>
 <button id="avisos" hidden>Ativar avisos neste aparelho</button><button id="atualizar">Atualizar pedidos</button><div id="pedidos"></div></section>
-<section id="resumo-administrador" hidden><h2>Administração de cotações</h2><p id="administrador-sem-lojas" hidden>Nenhuma loja vinculada à gestão de vendas nesta conta.</p></section>
 <section id="comissoes" hidden>
 <h2>Vendas e comissões</h2>
 <button id="atualizar-vendas" type="button">Atualizar vendas</button>
