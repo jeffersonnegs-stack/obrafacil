@@ -4,14 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
-    body { font: 1rem system-ui; margin: 2rem auto; padding: 0 1rem; max-width: 30rem; }
+    body { font: 18px/1.5 system-ui; margin: 2rem auto; padding: 0 1rem; max-width: 30rem; }
     label { display: block; margin: 1rem 0; }
-    input, button { font: inherit; padding: .5rem; }
+    input, select, button { font: inherit; padding: .5rem; }
+    th, td { text-align: left; padding: .25em .65em .25em 0; }
+    #lista-registros { overflow-x: auto; }
     input { display: block; margin-top: .25rem; }
   </style>
 </head>
 <body>
   <main>
+    <a href="https://obrafacil-cotacoes.lopcos.workers.dev/#administracao" target="_top">← Voltar ao painel do ObraFácil</a>
     <h1>Painel administrativo de homologação</h1>
     <nav aria-label="Áreas administrativas">
       <button type="button" data-area="leads">Leads</button>
