@@ -1,9 +1,12 @@
-function comPlanilhaRecargasCandidata_(acao) {
+function exigirAdminPainelCandidato_() {
   const email = Session.getActiveUser().getEmail().trim().toLowerCase();
   const autorizados = (PropertiesService.getScriptProperties().getProperty('ADMIN_ALLOWED_EMAILS') || '')
     .split(',').map(valor => valor.trim().toLowerCase()).filter(Boolean);
   if (!email || !autorizados.includes(email)) throw new Error('Acesso administrativo negado.');
+}
 
+function comPlanilhaRecargasCandidata_(acao) {
+  exigirAdminPainelCandidato_();
   const id = 'CANDIDATA_HOMOLOGACAO_1';
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) throw new Error('Tente novamente.');

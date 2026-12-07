@@ -12,7 +12,20 @@
 </head>
 <body>
   <main>
-    <h1>Recarga de teste</h1>
+    <h1>Painel administrativo de homologação</h1>
+    <nav aria-label="Áreas administrativas">
+      <button type="button" data-area="leads">Leads</button>
+      <button type="button" data-area="profissionais">Profissionais</button>
+      <button type="button" data-area="obras">Obras</button>
+      <button type="button" data-area="recargas">Recargas</button>
+    </nav>
+    <section id="registros" hidden>
+      <h2 id="titulo-registros"></h2>
+      <p id="estado-registros" role="status"></p>
+      <div id="lista-registros"></div>
+    </section>
+    <section id="painel-recargas">
+    <h2>Recargas de teste</h2>
     <p>Simulação de Pix para a conta de teste. Nenhum dinheiro será movimentado.</p>
     <form>
       <label>Referência de teste
@@ -26,6 +39,7 @@
     <p role="status"></p>
     <h2>Recargas de teste</h2>
     <ul id="recargas"></ul>
+    </section>
   </main>
   <script>
     const form = document.querySelector('form');
@@ -79,6 +93,42 @@
       }).withFailureHandler(falha => { enviar.disabled = false; erro(falha); })
         .solicitarRecargaCandidata(form.elements.referencia.value.trim(), form.elements.pacote.value);
     };
+    let consulta = 0;
+    const painelRecargas = document.getElementById('painel-recargas');
+    const registros = document.getElementById('registros');
+    const listaRegistros = document.getElementById('lista-registros');
+    const estadoRegistros = document.getElementById('estado-registros');
+    document.querySelector('nav').addEventListener('click', evento => {
+      const {area} = evento.target.dataset;
+      if (!area) return;
+      const atual = ++consulta;
+      painelRecargas.hidden = area !== 'recargas';
+      registros.hidden = area === 'recargas';
+      if (area === 'recargas') return;
+      document.getElementById('titulo-registros').textContent = evento.target.textContent;
+      listaRegistros.replaceChildren();
+      estadoRegistros.textContent = 'Carregando registros…';
+      google.script.run.withSuccessHandler(({colunas, linhas}) => {
+        if (atual !== consulta) return;
+        estadoRegistros.textContent = linhas.length ? 'Registros mais recentes' : 'Nenhum registro encontrado.';
+        const tabela = document.createElement('table');
+        const cabecalho = tabela.createTHead().insertRow();
+        for (const coluna of colunas) {
+          const celula = document.createElement('th');
+          celula.scope = 'col';
+          celula.textContent = coluna;
+          cabecalho.append(celula);
+        }
+        const corpo = tabela.createTBody();
+        for (const linha of linhas) {
+          const registro = corpo.insertRow();
+          for (const valor of linha) registro.insertCell().textContent = valor;
+        }
+        if (linhas.length) listaRegistros.append(tabela);
+      }).withFailureHandler(erro => {
+        if (atual === consulta) estadoRegistros.textContent = erro.message;
+      }).listarRegistrosPainelCandidato(area);
+    });
     atualizar();
   </script>
 </body>
