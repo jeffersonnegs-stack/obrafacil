@@ -15,6 +15,7 @@ database_id = "4d549147-5811-4006-97e9-1f6a3dec8873"
 crons = ["*/5 * * * *"]
 
 [vars]
+COTACOES_ADMIN_TELA_HASH = "556641196f081fe3c5a96b33f9fab57499bd67e28f5704dc3b20d04fbb342ce4"
 COTACOES_COBRANCA_MODO = "simulado"
 COTACOES_ORIGIN = "https://obrafacil-cotacoes-previa.lopcos.workers.dev"
 GOOGLE_CLIENT_ID = "913143697622-3gqdc5t7k8d4ooctbvm7mdh938o5e2k7.apps.googleusercontent.com"

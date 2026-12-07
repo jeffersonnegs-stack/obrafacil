@@ -1,3 +1,4 @@
+import { contaAdministrativa, gerenciarCadastro } from './cotacoes-cadastro.mjs';
 import * as cobranca from './cotacoes-cobranca.mjs';
 import { importarCatalogo, consultarCatalogo, duvidasFornecedor } from './cotacoes-catalogo.mjs';
 import * as comissoes from './cotacoes-comissoes.mjs';
@@ -122,8 +123,18 @@ export function criarApiCotacoes(verificarIdentidade) {
           });
           return registro ? json(registro) : json({ erro: 'Ação indisponível para este pedido.' }, 409);
         }
-        case 'vendas':
-          return json(await comissoes.listarVendas(db, conta));
+        case 'meuCadastroLoja':
+        case 'solicitarCadastroLoja':
+        case 'listarCadastrosLoja':
+        case 'decidirCadastroLoja': {
+          const administrador = await contaAdministrativa(conta, env.COTACOES_ADMIN_TELA_HASH);
+          const resultado = await gerenciarCadastro(db, conta, administrador, dados);
+          return json(resultado.dados, resultado.status ?? 200);
+        }
+        case 'vendas': {
+          const vendas = await comissoes.listarVendas(db, conta);
+          return json({ ...vendas, administrador: await contaAdministrativa(conta, env.COTACOES_ADMIN_TELA_HASH) });
+        }
         case 'sinalizarVenda':
         case 'confirmarVenda':
         case 'receberComissao':

@@ -24,6 +24,7 @@ function lerCentavos(campo) {
   return centavos;
 }
 let contaAtiva;
+let administradorAtivo = false;
 let sessao = 0;
 let consulta = 0;
 let configuracao;
@@ -233,15 +234,20 @@ function temPainelFornecedor() {
 function mostrarTela() {
   const rota = location.hash.slice(1);
   const temLoja = temPainelFornecedor();
-  const historico = !temLoja && rota === 'meus';
+  const cadastro = !temLoja && !administradorAtivo && rota === 'cadastro-loja';
+  const cliente = !temLoja && !administradorAtivo && !cadastro;
+  const historico = cliente && rota === 'meus';
+  $('cadastro-loja').hidden = !cadastro;
+  $('painel-administrador').hidden = !administradorAtivo;
+  $('gestao-cadastros-loja').hidden = rota === 'administracao-vendas';
   const aba = abasFornecedor.includes(rota) ? rota : 'recebidas';
   $('area').classList.toggle('tela-historico', historico);
   $('area').classList.toggle('tela-loja', temLoja);
   $('area').classList.toggle('loja-vendas', temLoja && aba === 'vendas-pos-venda');
-  $('nav-cliente').hidden = temLoja;
-  $('nova-cotacao').hidden = temLoja || historico;
+  $('nav-cliente').hidden = !cliente;
+  $('nova-cotacao').hidden = !cliente || historico;
   $('meus').hidden = !historico;
-  $('fornecedor').hidden = !temLoja;
+  $('fornecedor').hidden = !temLoja || administradorAtivo;
   $('link-cotacao').setAttribute('aria-current', historico ? 'false' : 'page');
   $('link-pedidos').setAttribute('aria-current', historico ? 'page' : 'false');
   for (const id of abasFornecedor) {
@@ -260,7 +266,10 @@ async function carregarAbaFornecedor(aba) {
 
 window.addEventListener('hashchange', executar(async () => {
   const aba = mostrarTela();
-  if (contaAtiva && aba) await carregarAbaFornecedor(aba);
+  if (!contaAtiva) return;
+  if (aba) await carregarAbaFornecedor(aba);
+  else if (administradorAtivo) await atualizarAdministracao();
+  else if (location.hash === '#cadastro-loja') await carregarCadastroLoja();
 }));
 
 function tituloPedido(titulo, codigo) {
@@ -535,11 +544,12 @@ async function listarAcertos(ativa) {
   $('acertos-semanais').replaceChildren(...(cards.length ? cards : [elemento('p', 'Nenhum pedido pago e entregue no acerto.')]));
 }
 
-async function listarVendas() {
+async function listarVendas(dados) {
   const ativa = sessao;
-  const { gestor, vendas } = await api('vendas');
+  const { gestor, vendas } = dados?.vendas ? dados : await api('vendas');
   if (ativa !== sessao) return;
-  $('comissoes').hidden = !gestor;
+  $('comissoes').hidden = !gestor || (administradorAtivo && location.hash !== '#administracao-vendas');
+  $('sem-gestao-vendas').hidden = gestor || location.hash !== '#administracao-vendas';
   if (!gestor) return;
   await listarAcertos(ativa);
   if (ativa !== sessao) return;
@@ -1118,6 +1128,9 @@ function limparSessao() {
   $('vendas').replaceChildren();
   $('acertos-semanais').replaceChildren();
   $('comissoes').hidden = true;
+  administradorAtivo = false;
+  $('lista-cadastros-loja').replaceChildren();
+  $('form-cadastro-loja').reset();
   $('recebidos').replaceChildren();
   $('vendas-loja').replaceChildren();
   $('lojas').replaceChildren();
@@ -1143,23 +1156,114 @@ async function abrirSessao(conta) {
   contaAtiva = conta;
   codigoAparelho = localStorage.getItem('obrafacil-cotacoes-aparelho');
   const ativa = ++sessao;
-  const [categorias, lojas] = await Promise.all([api('categorias'), api('minhasLojas')]);
+  const [categorias, lojas, dadosVendas] = await Promise.all([api('categorias'), api('minhasLojas'), api('vendas')]);
   if (ativa !== sessao) return;
   categoriasCatalogo = new Map(categorias.map(item => [item.id, item.nome]));
   $('categorias-catalogo').textContent = 'Códigos de categoria: ' + categorias.map(item => item.nome + ' = ' + item.id).join(', ') + '.';
   categoria.replaceChildren(new Option('Escolha a categoria', ''), ...categorias.map(item => new Option(item.nome, item.id)));
   $('lojas').replaceChildren(...lojas.map(item => new Option(item.nome, item.id)));
+  administradorAtivo = dadosVendas.administrador === true;
+  montarCategoriasCadastro(categorias);
   $('login').hidden = true;
   $('area').hidden = $('sair').hidden = false;
   const aba = mostrarTela();
-  if (aba) {
-    await Promise.all([carregarAbaFornecedor(aba), listarVendas()]);
+  if (administradorAtivo) {
+    await atualizarAdministracao(dadosVendas);
+  } else if (aba) {
+    await Promise.all([carregarAbaFornecedor(aba), listarVendas(dadosVendas)]);
   } else {
+    if (location.hash === '#cadastro-loja') await carregarCadastroLoja();
     $('avisos').hidden = !(configuracao.firebase && configuracao.vapidKey && window.Notification && navigator.serviceWorker && window.firebase?.messaging?.isSupported());
-    await Promise.all([listarDestinos(), listarMeusPedidos(), listarVendas()]);
+    await Promise.all([listarDestinos(), listarMeusPedidos(), listarVendas(dadosVendas)]);
     if (ativa === sessao && location.hash === '#meus') $('meus').focus();
   }
 }
+
+function montarCategoriasCadastro(categorias) {
+  $('categorias-cadastro-loja').querySelector('div').replaceChildren(...categorias.map(categoria => {
+    const label = elemento('label', '');
+    const campo = elemento('input', '');
+    campo.type = 'checkbox';
+    campo.name = 'categorias';
+    campo.value = categoria.id;
+    label.append(campo, ' ' + categoria.nome);
+    return label;
+  }));
+}
+
+async function carregarCadastroLoja() {
+  const ativa = sessao;
+  const cadastro = await api('meuCadastroLoja');
+  if (ativa !== sessao) return;
+  const estado = $('estado-cadastro-loja');
+  $('form-cadastro-loja').hidden = ['pendente', 'aprovado'].includes(cadastro?.estado);
+  estado.textContent = cadastro?.estado === 'pendente' ? 'Cadastro enviado · aguardando aprovação.' :
+    cadastro?.estado === 'aprovado' ? 'Cadastro aprovado · ' + cadastro.codigo :
+    cadastro?.estado === 'recusado' ? 'Cadastro recusado. Você pode enviar uma nova solicitação.' : '';
+}
+
+$('form-cadastro-loja').onsubmit = executar(async evento => {
+  const cadastro = evento.currentTarget;
+  const dados = new FormData(cadastro);
+  const categorias = dados.getAll('categorias');
+  if (!categorias.length) throw new Error('Selecione pelo menos uma categoria.');
+  cadastro.inert = true;
+  try {
+    await api('solicitarCadastroLoja', { ...Object.fromEntries(dados), categorias });
+    await carregarCadastroLoja();
+  } finally { cadastro.inert = false; }
+});
+
+async function listarCadastrosLoja() {
+  const ativa = sessao;
+  const cadastros = await api('listarCadastrosLoja');
+  if (ativa !== sessao) return;
+  $('lista-cadastros-loja').replaceChildren(...cadastros.map(cadastro => {
+    const card = elemento('article', '');
+    const categorias = JSON.parse(cadastro.categorias).map(id => categoriasCatalogo.get(id) ?? id);
+    card.append(elemento('h4', cadastro.nome), elemento('p', cadastro.cidade + ' · ' + categorias.join(', ')),
+      elemento('p', cadastro.whatsapp), elemento('p', cadastro.estado + ' · ' + cadastro.codigo));
+    if (cadastro.estado === 'pendente') {
+      const decisao = elemento('form', '');
+      for (const [nome, titulo] of [['lajes', 'Comissão de lajes (%)'], ['ferragens', 'Comissão de ferragens (%)']]) {
+        const label = elemento('label', titulo);
+        const campo = elemento('input', '');
+        Object.assign(campo, { name: nome, type: 'number', min: '0', max: '100', step: '0.01', required: true });
+        label.append(campo);
+        decisao.append(label);
+      }
+      const aprovar = elemento('button', 'Aprovar loja');
+      const recusar = elemento('button', 'Recusar cadastro');
+      recusar.type = 'button';
+      async function decidir(estado) {
+        decisao.inert = true;
+        try {
+          await api('decidirCadastroLoja', { codigo: cadastro.codigo, estado,
+            lajes: Math.round(decisao.elements.lajes.valueAsNumber * 100),
+            ferragens: Math.round(decisao.elements.ferragens.valueAsNumber * 100) });
+          await listarCadastrosLoja();
+        } finally { decisao.inert = false; }
+      }
+      decisao.onsubmit = executar(() => decidir('aprovado'));
+      recusar.onclick = executar(() => decidir('recusado'));
+      decisao.append(aprovar, recusar);
+      card.append(decisao);
+    }
+    return card;
+  }));
+  if (!cadastros.length) $('lista-cadastros-loja').textContent = 'Nenhum cadastro recebido.';
+}
+
+async function atualizarAdministracao(dadosVendas) {
+  if (location.hash === '#administracao-vendas') await listarVendas(dadosVendas);
+  else {
+    $('comissoes').hidden = true;
+    $('sem-gestao-vendas').hidden = true;
+    await listarCadastrosLoja();
+  }
+}
+
+$('atualizar-cadastros-loja').onclick = executar(listarCadastrosLoja);
 
 async function iniciar() {
   const [resposta, { conta }] = await Promise.all([fetch('/api/cotacoes'), requisitarSessao()]);
