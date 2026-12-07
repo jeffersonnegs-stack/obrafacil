@@ -24,6 +24,7 @@ function lerCentavos(campo) {
   return centavos;
 }
 let contaAtiva;
+let gestorAtivo = false;
 let sessao = 0;
 let consulta = 0;
 let configuracao;
@@ -233,13 +234,14 @@ function temPainelFornecedor() {
 function mostrarTela() {
   const rota = location.hash.slice(1);
   const temLoja = temPainelFornecedor();
-  const historico = !temLoja && rota === 'meus';
+  const cliente = !temLoja && !gestorAtivo;
+  const historico = cliente && rota === 'meus';
   const aba = abasFornecedor.includes(rota) ? rota : 'recebidas';
   $('area').classList.toggle('tela-historico', historico);
   $('area').classList.toggle('tela-loja', temLoja);
   $('area').classList.toggle('loja-vendas', temLoja && aba === 'vendas-pos-venda');
-  $('nav-cliente').hidden = temLoja;
-  $('nova-cotacao').hidden = temLoja || historico;
+  $('nav-cliente').hidden = !cliente;
+  $('nova-cotacao').hidden = !cliente || historico;
   $('meus').hidden = !historico;
   $('fornecedor').hidden = !temLoja;
   $('link-cotacao').setAttribute('aria-current', historico ? 'false' : 'page');
@@ -538,11 +540,13 @@ async function listarAcertos(ativa) {
   $('acertos-semanais').replaceChildren(...(cards.length ? cards : [elemento('p', 'Nenhum pedido pago e entregue no acerto.')]));
 }
 
-async function listarVendas() {
+async function listarVendas(dados) {
   const ativa = sessao;
-  const { gestor, vendas } = await api('vendas');
+  const { gestor, vendas } = dados?.vendas ? dados : await api('vendas');
   if (ativa !== sessao) return;
+  gestorAtivo = gestor;
   $('comissoes').hidden = !gestor;
+  mostrarTela();
   if (!gestor) return;
   await listarAcertos(ativa);
   if (ativa !== sessao) return;
@@ -1121,6 +1125,7 @@ function limparSessao() {
   $('vendas').replaceChildren();
   $('acertos-semanais').replaceChildren();
   $('comissoes').hidden = true;
+  gestorAtivo = false;
   $('recebidos').replaceChildren();
   $('vendas-loja').replaceChildren();
   $('lojas').replaceChildren();
@@ -1146,20 +1151,23 @@ async function abrirSessao(conta) {
   contaAtiva = conta;
   codigoAparelho = localStorage.getItem('obrafacil-cotacoes-aparelho');
   const ativa = ++sessao;
-  const [categorias, lojas] = await Promise.all([api('categorias'), api('minhasLojas')]);
+  const [categorias, lojas, dadosVendas] = await Promise.all([api('categorias'), api('minhasLojas'), api('vendas')]);
   if (ativa !== sessao) return;
   categoriasCatalogo = new Map(categorias.map(item => [item.id, item.nome]));
   $('categorias-catalogo').textContent = 'Códigos de categoria: ' + categorias.map(item => item.nome + ' = ' + item.id).join(', ') + '.';
   categoria.replaceChildren(new Option('Escolha a categoria', ''), ...categorias.map(item => new Option(item.nome, item.id)));
   $('lojas').replaceChildren(...lojas.map(item => new Option(item.nome, item.id)));
+  gestorAtivo = dadosVendas.gestor;
   $('login').hidden = true;
   $('area').hidden = $('sair').hidden = false;
   const aba = mostrarTela();
   if (aba) {
-    await Promise.all([carregarAbaFornecedor(aba), listarVendas()]);
+    await Promise.all([carregarAbaFornecedor(aba), listarVendas(dadosVendas)]);
+  } else if (gestorAtivo) {
+    await listarVendas(dadosVendas);
   } else {
     $('avisos').hidden = !(configuracao.firebase && configuracao.vapidKey && window.Notification && navigator.serviceWorker && window.firebase?.messaging?.isSupported());
-    await Promise.all([listarDestinos(), listarMeusPedidos(), listarVendas()]);
+    await Promise.all([listarDestinos(), listarMeusPedidos()]);
     if (ativa === sessao && location.hash === '#meus') $('meus').focus();
   }
 }
