@@ -59,7 +59,8 @@
     </section>
     <section id="painel-recargas">
     <h2>Recargas de teste</h2>
-    <p>Simulação de Pix para a conta de teste. Nenhum dinheiro será movimentado.</p>
+    <p>Simulação de Pix com a tabela de preços prevista.</p>
+    <p><strong>Bônus:</strong> 3 créditos gratuitos, separado das recargas pagas.</p>
     <form>
       <label>Referência de teste
         <input name="referencia" value="TESTE-RECARGA-MANUAL-01" maxlength="66" required>
@@ -91,7 +92,7 @@
         const escolhido = form.elements.pacote.value;
         form.elements.pacote.replaceChildren(...pacotes.map(p =>
           new Option(p.creditos + ' créditos · ' + valor(p.centavos) + ' fictícios', p.codigo)));
-        if (pacotes.some(p => p.codigo === escolhido)) form.elements.pacote.value = escolhido;
+        form.elements.pacote.value = pacotes.some(p => p.codigo === escolhido) ? escolhido : 'pacote-12';
         enviar.disabled = pacotes.length === 0;
         lista.replaceChildren(...recargas.map(recarga => {
           const linha = document.createElement('li');

@@ -41,8 +41,9 @@ function buscarRecargaCandidata_(recargas, id, referencia) {
 }
 
 const PACOTES_RECARGA_CANDIDATA = Object.freeze({
-  'teste-2': Object.freeze({ creditos: 2, centavos: 200 }),
-  'teste-5': Object.freeze({ creditos: 5, centavos: 500 }),
+  'pacote-5': Object.freeze({ creditos: 5, centavos: 7500 }),
+  'pacote-12': Object.freeze({ creditos: 12, centavos: 15000 }),
+  'pacote-25': Object.freeze({ creditos: 25, centavos: 25000 }),
 });
 
 function listarRecargasCandidatas() {
@@ -82,7 +83,7 @@ function confirmarRecargaCandidata(referencia) {
     const existente = buscarRecargaCandidata_(recargas, id, referencia);
     if (!existente) throw new Error('Solicite a recarga primeiro.');
     const [, , creditos, confirmada] = existente.linha;
-    if (!Number.isSafeInteger(creditos) || creditos < 1 || creditos > 20 ||
+    if (!Number.isSafeInteger(creditos) || creditos < 1 || creditos > 25 ||
         (confirmada !== true && confirmada !== false)) throw new Error('Recarga de teste inválida.');
     if (confirmada) return { jaRegistrada: true };
     recargas.getRange(existente.numero, 4).setValue(true);
