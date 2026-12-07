@@ -234,6 +234,11 @@ function temPainelFornecedor() {
 
 function mostrarTela() {
   const rota = location.hash.slice(1);
+  const entradaFornecedor = rota === 'cadastro-loja';
+  $('titulo-acesso').textContent = entradaFornecedor ? 'Área do fornecedor' : 'Cotações';
+  $('orientacao-acesso').textContent = entradaFornecedor
+    ? 'Entre com sua conta Google para cadastrar a loja ou acessar seu painel.'
+    : 'Entre com sua conta Google para acessar suas cotações.';
   const temLoja = temPainelFornecedor();
   const cadastro = !temLoja && !gestorAtivo && !administradorAtivo && rota === 'cadastro-loja';
   const cliente = !temLoja && !gestorAtivo && !administradorAtivo && !cadastro;
@@ -1288,6 +1293,7 @@ async function iniciar() {
     $('estado').textContent = 'O login Google precisa ser configurado na prévia.';
   }
   if (conta) await abrirSessao(conta);
+  else mostrarTela();
 }
 
 if (document.readyState === 'complete') executar(iniciar)();

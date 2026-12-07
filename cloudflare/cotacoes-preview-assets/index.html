@@ -88,14 +88,13 @@ main:has(#painel-administrador:not([hidden])) { max-width: 1200px; padding: clam
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js" defer></script>
-<script type="module" src="./cotacoes.mjs?v=cards-administracao"></script>
+<script type="module" src="./cotacoes.mjs?v=entrada-fornecedores"></script>
 </head>
 <body>
 <header><strong>ObraFácil</strong> · Cotações de materiais<br><a href="https://jeffersonnegs-stack.github.io/obrafacil/">Voltar ao ObraFácil</a></header>
 <main>
-<section><h1>Cotações</h1><p>Entre com sua conta Google para acessar suas cotações.</p><div id="login"></div>
+<section><h1 id="titulo-acesso">Cotações</h1><p id="orientacao-acesso">Entre com sua conta Google para acessar suas cotações.</p><div id="login"></div>
 <button id="sair" type="button" hidden>Sair ou trocar conta</button><p id="estado" role="status"></p></section>
-<p><a href="#cadastro-loja">Cadastrar minha loja ou fábrica</a></p>
 <div id="area" hidden>
 <section id="cadastro-loja" hidden>
 <h2>Cadastro de fornecedor</h2>
