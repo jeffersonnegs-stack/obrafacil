@@ -4,12 +4,42 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
-    body { font: 22px/1.5 system-ui; margin: 2rem auto; padding: 0 1rem; max-width: 30rem; }
-    label { display: block; margin: 1rem 0; }
-    input, select, button { font: inherit; padding: .5rem; }
-    th, td { text-align: left; padding: .25em .65em .25em 0; }
-    #lista-registros { overflow-x: auto; }
-    input { display: block; margin-top: .25rem; }
+    * { box-sizing: border-box }
+    body { margin: 0; background: #f0f5f4; color: #173332; font: 22px/1.45 system-ui, sans-serif }
+    main { max-width: 1200px; margin: auto; padding: clamp(16px, 4vw, 52px) }
+    h1, h2 { line-height: 1.15; letter-spacing: -.025em }
+    h1 { font-size: clamp(32px, 5vw, 54px); margin: 24px 0 }
+    h2 { font-size: 30px; margin: 0 0 16px }
+    main > a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border: 1px solid #bbcfc9; border-radius: 12px; background: white; color: #174a43; text-decoration: none; font-size: 18px; font-weight: 650 }
+    nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); gap: 16px; margin-bottom: 26px }
+    button, input, select { font: inherit }
+    button { cursor: pointer }
+    button:disabled { cursor: default; opacity: .65 }
+    nav button { --acento: #0e6c62; display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; min-height: 106px; padding: 18px; text-align: left; border: 1px solid #c7d9d3; border-top: 5px solid var(--acento); border-radius: 16px; background: #fff; color: #173332; box-shadow: 0 6px 16px #163b3010; font-weight: 700 }
+    nav button[data-area=profissionais] { --acento: #285d8a }
+    nav button[data-area=obras] { --acento: #a05a1d }
+    nav button[data-area=recargas] { --acento: #62508e }
+    nav button::after { content: ''; width: .35em; height: .35em; flex: none; border-top: 2px solid var(--acento); border-right: 2px solid var(--acento); transform: rotate(45deg) }
+    nav button:hover, nav button[aria-pressed=true] { background: #e6f3ed; border-color: var(--acento) }
+    :focus-visible { outline: 3px solid #187168; outline-offset: 4px }
+    main > section { padding: clamp(16px, 3vw, 30px); border: 1px solid #d4e1dc; border-radius: 20px; background: #fff; box-shadow: 0 8px 24px #163b3010 }
+    form { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; margin: 18px 0 }
+    label { display: grid; gap: 6px; min-width: 0; flex: 1 1 250px }
+    input, select { min-width: 0; width: 100%; padding: 10px 12px; border: 1px solid #a1bcb4; border-radius: 10px; background: #fff; color: inherit }
+    section button { border: 0; border-radius: 10px; background: #174e47; color: white; padding: 10px 16px; font-weight: 650 }
+    section button:hover:not(:disabled) { background: #0e3b35 }
+    section ul { padding: 0; list-style: none; display: grid; gap: 12px }
+    section li { padding: 14px 16px; border: 1px solid #d4e1dc; border-radius: 12px; background: #f5f9f7; overflow-wrap: anywhere }
+    li button { margin-top: 8px }
+    #lista-registros { overflow-x: auto }
+    table { width: 100%; border-collapse: collapse }
+    th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid #dce6e2; vertical-align: top }
+    th { background: #eaf4ef; font-weight: 700 }
+    @media (max-width: 540px) {
+      nav { gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+      nav button { min-height: 92px; padding: 12px; font-size: 20px; overflow-wrap: anywhere }
+      section button { width: 100% }
+    }
   </style>
 </head>
 <body>
@@ -20,7 +50,7 @@
       <button type="button" data-area="leads">Leads</button>
       <button type="button" data-area="profissionais">Profissionais</button>
       <button type="button" data-area="obras">Obras</button>
-      <button type="button" data-area="recargas">Recargas</button>
+      <button type="button" data-area="recargas" aria-pressed="true">Recargas</button>
     </nav>
     <section id="registros" hidden>
       <h2 id="titulo-registros"></h2>
@@ -104,6 +134,9 @@
     document.querySelector('nav').addEventListener('click', evento => {
       const {area} = evento.target.dataset;
       if (!area) return;
+      document.querySelectorAll('nav [data-area]').forEach(botao => {
+        botao.setAttribute('aria-pressed', String(botao === evento.target));
+      });
       const atual = ++consulta;
       painelRecargas.hidden = area !== 'recargas';
       registros.hidden = area === 'recargas';
