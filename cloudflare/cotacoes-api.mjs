@@ -123,8 +123,14 @@ export function criarApiCotacoes(verificarIdentidade) {
           });
           return registro ? json(registro) : json({ erro: 'Ação indisponível para este pedido.' }, 409);
         }
-        case 'vendas':
-          return json(await comissoes.listarVendas(db, conta));
+        case 'vendas': {
+          const dadosVendas = await comissoes.listarVendas(db, conta);
+          const hashConfigurado = env.COTACOES_ADMIN_TELA_HASH;
+          if (!hashConfigurado) return json(dadosVendas);
+          const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(conta));
+          const hashConta = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+          return json({ ...dadosVendas, administrador: hashConta === hashConfigurado });
+        }
         case 'sinalizarVenda':
         case 'confirmarVenda':
         case 'receberComissao':

@@ -61,7 +61,7 @@ details > form { margin-top: 14px }
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js" defer></script>
-<script type="module" src="./cotacoes.mjs?v=tela-por-perfil"></script>
+<script type="module" src="./cotacoes.mjs?v=administracao-cotacoes"></script>
 </head>
 <body>
 <header><strong>ObraFácil</strong> · Cotações de materiais<br><a href="https://jeffersonnegs-stack.github.io/obrafacil/">Voltar ao ObraFácil</a></header>
@@ -95,6 +95,7 @@ details > form { margin-top: 14px }
 </form></section>
 <section id="meus" tabindex="-1" hidden><h2>Meus Pedidos <span id="contador"></span></h2>
 <button id="avisos" hidden>Ativar avisos neste aparelho</button><button id="atualizar">Atualizar pedidos</button><div id="pedidos"></div></section>
+<section id="resumo-administrador" hidden><h2>Administração de cotações</h2><p id="administrador-sem-lojas" hidden>Nenhuma loja vinculada à gestão de vendas nesta conta.</p></section>
 <section id="comissoes" hidden>
 <h2>Vendas e comissões</h2>
 <button id="atualizar-vendas" type="button">Atualizar vendas</button>

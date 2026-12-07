@@ -25,6 +25,7 @@ function lerCentavos(campo) {
 }
 let contaAtiva;
 let gestorAtivo = false;
+let administradorAtivo = false;
 let sessao = 0;
 let consulta = 0;
 let configuracao;
@@ -234,7 +235,7 @@ function temPainelFornecedor() {
 function mostrarTela() {
   const rota = location.hash.slice(1);
   const temLoja = temPainelFornecedor();
-  const cliente = !temLoja && !gestorAtivo;
+  const cliente = !temLoja && !gestorAtivo && !administradorAtivo;
   const historico = cliente && rota === 'meus';
   const aba = abasFornecedor.includes(rota) ? rota : 'recebidas';
   $('area').classList.toggle('tela-historico', historico);
@@ -244,6 +245,8 @@ function mostrarTela() {
   $('nova-cotacao').hidden = !cliente || historico;
   $('meus').hidden = !historico;
   $('fornecedor').hidden = !temLoja;
+  $('resumo-administrador').hidden = !administradorAtivo;
+  $('administrador-sem-lojas').hidden = gestorAtivo;
   $('link-cotacao').setAttribute('aria-current', historico ? 'false' : 'page');
   $('link-pedidos').setAttribute('aria-current', historico ? 'page' : 'false');
   for (const id of abasFornecedor) {
@@ -542,9 +545,10 @@ async function listarAcertos(ativa) {
 
 async function listarVendas(dados) {
   const ativa = sessao;
-  const { gestor, vendas } = dados?.vendas ? dados : await api('vendas');
+  const { gestor, administrador, vendas } = dados?.vendas ? dados : await api('vendas');
   if (ativa !== sessao) return;
   gestorAtivo = gestor;
+  administradorAtivo = administrador === true;
   $('comissoes').hidden = !gestor;
   mostrarTela();
   if (!gestor) return;
@@ -1126,6 +1130,7 @@ function limparSessao() {
   $('acertos-semanais').replaceChildren();
   $('comissoes').hidden = true;
   gestorAtivo = false;
+  administradorAtivo = false;
   $('recebidos').replaceChildren();
   $('vendas-loja').replaceChildren();
   $('lojas').replaceChildren();
@@ -1158,12 +1163,13 @@ async function abrirSessao(conta) {
   categoria.replaceChildren(new Option('Escolha a categoria', ''), ...categorias.map(item => new Option(item.nome, item.id)));
   $('lojas').replaceChildren(...lojas.map(item => new Option(item.nome, item.id)));
   gestorAtivo = dadosVendas.gestor;
+  administradorAtivo = dadosVendas.administrador === true;
   $('login').hidden = true;
   $('area').hidden = $('sair').hidden = false;
   const aba = mostrarTela();
   if (aba) {
     await Promise.all([carregarAbaFornecedor(aba), listarVendas(dadosVendas)]);
-  } else if (gestorAtivo) {
+  } else if (gestorAtivo || administradorAtivo) {
     await listarVendas(dadosVendas);
   } else {
     $('avisos').hidden = !(configuracao.firebase && configuracao.vapidKey && window.Notification && navigator.serviceWorker && window.firebase?.messaging?.isSupported());
